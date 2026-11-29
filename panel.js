@@ -8,7 +8,8 @@ var DK = localStorage.getItem("dk") || "";
 var DU = localStorage.getItem("du") || "";
 var LR = ROLE;
 var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 1;
-var TABS = ["السيرفرات", "الأجهزة", "الإخوة الموزعين", "الإعدادات"];
+var TABS = ["الأجهزة", "الاشتراكات", "الموزعون", "الإعدادات"];
+var TAB_DEV = 1, TAB_SUB = 2, TAB_DIST = 3, TAB_SET = 4;
 var HN = ["الهوست الأساسي", "البديل الثاني", "البديل الثالث", "البديل الرابع", "البديل الخامس"];
 
 function $(id) { return document.getElementById(id); }
@@ -94,7 +95,7 @@ function tabs() {
   }).join("");
 }
 function go(n) { T = n; tabs(); draw(); bulkBar(); }
-function draw() { if (T == 1) rS(); else if (T == 2) rD(); else if (T == 3) rDist(); else rC(); }
+function draw() { if (T == TAB_DEV) rD(); else if (T == TAB_SUB) rSub(); else if (T == TAB_DIST) rDist(); else rC(); }
 function logout() {
   localStorage.removeItem("pw");
   localStorage.removeItem("dk");
@@ -178,11 +179,6 @@ function cardS(s, i) {
     '<div class="foot"><label class="sw"><input type="checkbox" ' + (off ? "" : "checked") + ' onchange="S[' + i + '].visible=this.checked;listS()"> ظاهر في التطبيق</label>' +
     '<span id="cn' + i + '">' + countHosts(s) + ' هوست اتصال</span></div></div>';
 }
-function rS() {
-  $("view").innerHTML = '<div class="bar"><input type="text" id="q" placeholder="ابحث عن سيرفر..." value="' + esc(Q) + '" oninput="Q=this.value;listS()">' +
-    '<button class="btn sm" onclick="addS()">+</button><button class="btn pri sm" onclick="saveS()">حفظ</button></div><div id="list"></div>';
-  listS();
-}
 function listS() {
   var q = Q.toLowerCase(), h = "";
   S.forEach(function (s, i) {
@@ -190,12 +186,12 @@ function listS() {
     if (q && hay.indexOf(q) < 0) return;
     h += cardS(s, i);
   });
-  $("list").innerHTML = h || '<div class="card">لا توجد سيرفرات</div>';
+  $("slist").innerHTML = h || '<div class="card">لا توجد سيرفرات</div>';
 }
 function addS() {
   S.push({ id: String(Date.now()), nameAr: "", nameEn: "", logoUrl: "", url: "", visible: true, hosts: ["", "", ""], open: true });
   Q = "";
-  $("q").value = "";
+  $("sq").value = "";
   listS();
   window.scrollTo(0, document.body.scrollHeight);
 }
@@ -222,10 +218,11 @@ function saveS() {
 // ---- the devices -------------------------------------------------------------------------------------------
 // A device is "active" (works), "stopped" (the seller stopped it), "expired" (its time is over) or "waiting"
 // (new, with no trial: it waits for the seller to activate it). The Worker decides the same way.
+// Every change of a device is saved at once (the note, the date, the owner, the subscriptions, stop and start): there is
+// no "save" button, and a change that the server does not accept is taken back.
 var DAY = 86400000;
-var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "";
+var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "", OPTS = false, SELMODE = false;
 var SEL = {};
-var CHIPS = [["all", "الكل"], ["active", "فعّال"], ["expired", "منتهٍ"], ["stopped", "موقوف"], ["waiting", "بانتظار التفعيل"], ["new", "جديد"]];
 var SORTS = [["new", "الأحدث تسجيلاً"], ["seen", "آخر ظهور"], ["exp", "الأقرب انتهاءً"], ["mac", "الماك"]];
 var LENGTHS = [[30, "30 يوم"], [90, "3 أشهر"], [180, "6 أشهر"], [365, "سنة"]];
 
@@ -258,7 +255,7 @@ function prep(d) {
   d._st = stOf(d);
   return d;
 }
-// the list from the server joins the list in the page; a device with changes that are not saved yet keeps them
+// the list from the server joins the list in the page; a device that is being saved keeps what the page has
 function mergeD(list) {
   var old = {}, i;
   for (i = 0; i < D.length; i++) old[D[i].mac] = D[i];
@@ -267,8 +264,8 @@ function mergeD(list) {
     var n = list[i];
     if (!validMac(n.mac)) continue;
     var o = old[n.mac];
-    if (o && (o._dirty || o._busy)) { o.last_seen = n.last_seen; o.key = n.key || o.key; out.push(o); continue; }
-    if (o) n._open = o._open;
+    if (o && o._busy) { o.last_seen = n.last_seen; o.key = n.key || o.key; out.push(o); continue; }
+    if (o) { n._open = o._open; }
     out.push(prep(n));
   }
   D = out;
@@ -306,18 +303,13 @@ function metaOf(d) {
   var p = [], rec = d.last_seen && Date.now() - Date.parse(d.last_seen) < 600000;
   p.push((rec ? '<span class="dot"></span>' : "") + "آخر ظهور: " + ago(d.last_seen));
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
-  if (d.playlists.length) p.push("M3U " + d.playlists.length);
+  if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   // the seller sees whose device it is (a distributor's page has only his own devices, and no such field)
   if (ROLE == "admin" && d.dist) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
   if (isNew(d)) p.push('<span class="tag">جديد</span>');
   return p.join(" · ");
 }
 
-function plBlock(d) {
-  var k = "'" + d.mac + "'", h = "";
-  d.playlists.forEach(function (p, j) { h += plRow(p, k, j, "edPL", "delPL", plLock(p, d)); });
-  return h;
-}
 function pickBox(d) {
   var k = "'" + d.mac + "'";
   var h = '<div class="pick"><span>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</span>';
@@ -332,34 +324,30 @@ function distPick(d) {
     o += '<option value="' + esc(x.id) + '"' + (x.id === d.dist ? " selected" : "") + '>' + esc(x.name) + (x.active ? "" : " (معطّل)") + '</option>';
   });
   if (d.dist && !known) o += '<option value="' + esc(d.dist) + '" selected>موزع غير معروف</option>';
-  return '<label>الموزع صاحب الجهاز</label><select onchange="edDist(' + k + ',this.value)" style="width:100%">' +
+  return '<label>الموزع صاحب الجهاز</label><select onchange="saveDist(' + k + ',this.value)" style="width:100%">' +
     '<option value=""' + (d.dist ? "" : " selected") + '>— بدون موزع (لي) —</option>' + o + '</select>';
 }
-function edDist(m, v) {
-  var d = find(m);
-  if (!d) return;
-  d.dist = v; d._distSet = true; d._dirty = true;
-}
+// the details of a device: its subscriptions first (what is asked for most), then the rest
 function detailsOf(d) {
-  var k = "'" + d.mac + "'";
-  return '<div class="det"><label>Device Key: ' + esc(d.key || "—") + '</label><label>سُجّل: ' + fmt(d.created) + '</label>' +
-    '<label>انتهاء التفعيل</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="setExp(' + k + ',this.value)">' +
-    '<label>ملاحظة (اسم الزبون)</label><input type="text" value="' + esc(d.note) + '" oninput="ed(' + k + ',\'note\',this.value)">' +
+  var k = "'" + d.mac + "'", st = d._st, b = d._busy ? " disabled" : "";
+  var sbtn = st == "active" ? '<button class="btn stop" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>'
+    : (st == "stopped" ? '<button class="btn go" onclick="startD(' + k + ')"' + b + '>إعادة تشغيل الجهاز</button>' : "");
+  return '<div class="det">' + subBlock("a", d) +
+    '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="saveNote(' + k + ',this.value)">' +
+    '<label>انتهاء التفعيل: يُحفظ عند اختيار التاريخ</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)">' +
     (DSOK ? distPick(d) : "") +
-    '<label>اشتراكات M3U (تظهر للزبون أول القائمة ويدخلها بضغطة واحدة)</label>' +
-    '<div id="pl-' + kid(d.mac) + '">' + plBlock(d) + '</div>' +
-    '<div class="row" style="margin-top:8px"><button class="btn go" onclick="addPL(' + k + ',1)">' + PLBTN + '</button><button class="btn" onclick="addPL(' + k + ')">+ رابط M3U</button></div>' +
-    '<div class="foot"><label class="sw"><input type="checkbox" ' + (d.active !== false ? "checked" : "") + ' onchange="ed(' + k + ',\'active\',this.checked)"> مفعّل</label>' +
-    '<span class="row"><button class="btn x" onclick="delD(' + k + ')">حذف نهائي</button><button class="btn pri" onclick="saveD(' + k + ')">حفظ</button></span></div></div>';
+    '<div class="dfoot">Device Key: <b class="mono">' + esc(d.key || "—") + '</b> · سُجّل ' + esc(fmt(d.created)) + '</div>' +
+    '<div class="row" style="margin-top:8px">' + sbtn + '<button class="btn x" onclick="delD(' + k + ')">حذف الجهاز نهائياً</button></div></div>';
 }
 function cardD(d) {
   var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts;
-  if (s == "active") acts = '<button class="btn" onclick="pickD(' + k + ')"' + b + '>تمديد</button><button class="btn stop" onclick="stopD(' + k + ')"' + b + '>إيقاف</button>';
+  if (s == "active") acts = '<button class="btn" onclick="pickD(' + k + ')"' + b + '>تمديد</button>';
   else if (s == "stopped") acts = '<button class="btn go" onclick="startD(' + k + ')"' + b + '>تفعيل</button>';
   else acts = '<button class="btn go" onclick="pickD(' + k + ')"' + b + '>تفعيل</button>';
-  acts += '<button class="btn" onclick="openD(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
+  acts += '<button class="btn" onclick="subOpen(\'a\',' + k + ')"' + b + '>+ اشتراك</button>' +
+    '<button class="btn" onclick="openD(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
   return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
-    '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' +
+    (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) + '</div>' +
     '<div class="meta">' + metaOf(d) + '</div><div class="acts">' + acts + '</div>' +
     (d._pick ? pickBox(d) : "") + (d._open ? detailsOf(d) : "") + '</div>';
@@ -375,66 +363,73 @@ var CMP = {
   },
   "mac": function (a, b) { return a.mac < b.mac ? -1 : (a.mac > b.mac ? 1 : 0); }
 };
-function inFilter(d) { return DF == "all" || (DF == "new" ? isNew(d) : d._st == DF); }
 // DDF: "" every device, "-" the seller's own, otherwise the id of one distributor
 function inOwner(d) { return DDF === "" || (DDF === "-" ? !d.dist : d.dist === DDF); }
+// a search looks in all the devices (the chip and the distributor that were chosen are put aside); without one they decide
 function viewD() {
-  var q = DQ.trim().toLowerCase(), qn = q.replace(/[:\s-]/g, ""), out = [];
+  var toks = qTokens(DQ), out = [];
   for (var i = 0; i < D.length; i++) {
     var d = D[i];
-    if (!inFilter(d) || !inOwner(d)) continue;
-    if (q) {
-      var names = d.playlists.map(function (p) { return p.name; }).join(" ");
-      var hay = (d.mac + " " + d.mac.replace(/:/g, "") + " " + d.key + " " + d.note + " " + names).toLowerCase();
-      if (hay.indexOf(q) < 0 && (!qn || hay.indexOf(qn) < 0)) continue;
-    }
+    if (toks.length) { if (!devMatch(d, toks, true)) continue; }
+    else if (!passFilter(d, DF) || !inOwner(d)) continue;
     out.push(d);
   }
   return out.sort(CMP[DS]);
 }
-function counts() {
-  var c = { all: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0 };
-  D.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; });
-  return c;
-}
+function counts() { return countsOf(D); }
 
 // the devices of one distributor only (shown when there are distributors)
 function ownerSel() {
   if (!DSOK || !DSL.length) return "";
   var o = '<option value=""' + (DDF === "" ? " selected" : "") + '>كل الأجهزة</option><option value="-"' + (DDF === "-" ? " selected" : "") + '>أجهزتي بدون موزع</option>';
   DSL.forEach(function (x) { o += '<option value="' + esc(x.id) + '"' + (DDF === x.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; });
-  return '<select id="dd" onchange="DDF=this.value;DSHOW=50;listD()">' + o + '</select>';
+  return '<label>أجهزة موزع معيّن</label><select id="dd" onchange="DDF=this.value;DSHOW=50;listD()" style="width:100%">' + o + '</select>';
+}
+// the rarely used things are behind "خيارات": the order, one distributor's devices, the selection of many, the refresh
+function optsBox() {
+  var so = SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (DS == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("");
+  return '<div class="card opts"><label>الترتيب</label><select id="ds" onchange="DS=this.value;DSHOW=50;listD()" style="width:100%">' + so + '</select>' + ownerSel() +
+    '<div class="row" style="margin-top:10px"><button class="btn' + (SELMODE ? " pri" : "") + '" onclick="toggleSel()">' + (SELMODE ? "إنهاء التحديد" : "تحديد عدة أجهزة") + '</button>' +
+    '<button class="btn" id="dref" onclick="reloadD()">↻ تحديث القائمة</button></div>' +
+    '<small class="hint">آخر تحديث للقائمة ' + p2(new Date(DLOAD).getHours()) + ":" + p2(new Date(DLOAD).getMinutes()) + '</small></div>';
 }
 function rD() {
-  var so = SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (DS == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("");
-  $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث بالماك أو الاسم أو المفتاح..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
-    '<button class="btn sm" id="dref" onclick="reloadD()" title="تحديث">↻</button></div>' +
-    '<div class="row" style="margin-bottom:8px"><button class="btn" onclick="toggleAdd()">+ إضافة جهاز</button>' +
-    '<select id="ds" onchange="DS=this.value;DSHOW=50;listD()">' + so + '</select>' + ownerSel() + '</div>' +
+  $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
+    '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
     '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
-    '<div class="chips" id="dchips"></div><div id="dsel"></div><div id="dlist"></div><div id="dmore"></div>';
+    '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
 }
 function listD() {
-  var v = viewD(), cn = counts(), n = Math.min(v.length, DSHOW), h = "", i, all = v.length > 0;
+  var q = DQ.trim(), v = viewD(), cn = counts(), n = Math.min(v.length, DSHOW), h = "", i, all = v.length > 0;
   $("dchips").innerHTML = CHIPS.map(function (c) {
-    return '<button class="chip' + (DF == c[0] ? " on" : "") + '" onclick="DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
+    return '<button class="chip' + (!q && DF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
   }).join("");
   for (i = 0; i < v.length; i++) if (!SEL[v[i].mac]) { all = false; break; }
-  $("dsel").innerHTML = v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label>' +
-    '<small id="dtime">عرض ' + n + ' من ' + v.length + ' · آخر تحديث ' + p2(new Date(DLOAD).getHours()) + ":" + p2(new Date(DLOAD).getMinutes()) + '</small></div>' : "";
+  $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
+    '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button></div>' +
+    (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
+  $("dopts").innerHTML = OPTS ? optsBox() : "";
   for (i = 0; i < n; i++) h += cardD(v[i]);
-  $("dlist").innerHTML = h || '<div class="card">' + (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.") + '</div>';
+  if (!h) {
+    // a MAC that is not there: it can be added from here
+    var mac = q ? normMac(q) : "";
+    h = '<div class="card">' + (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.") +
+      (mac ? '<div class="row" style="margin-top:8px"><button class="btn go" onclick="toggleAdd(\'' + mac + '\',true)">+ إضافة الجهاز ' + mac + '</button></div>' : "") + '</div>';
+  }
+  $("dlist").innerHTML = h;
   $("dmore").innerHTML = v.length > n ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="DSHOW+=50;listD()">عرض المزيد (' + (v.length - n) + ')</button>' : "";
   bulkBar();
 }
+// the list that is on the screen, drawn again (the devices, or the subscriptions)
+function viewRedraw() { if (T == TAB_SUB) subTabDraw(); else if (T == TAB_DEV) listD(); }
 
 function reloadD(quiet) {
   var b = $("dref");
   if (b) b.disabled = true;
   return api("/api/admin/devices").then(function (list) {
     mergeD(list);
-    if (T == 2) listD();
+    viewRedraw();
     if (b) b.disabled = false;
     if (!quiet) say("تم التحديث");
   }).catch(function (e) {
@@ -444,27 +439,30 @@ function reloadD(quiet) {
 }
 // coming back to the page after a while (from WhatsApp, say): the list is brought up to date by itself
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && PW && T == 2 && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+  if (!document.hidden && PW && (T == TAB_DEV || T == TAB_SUB) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 });
 
-function body(d, withLists) {
-  var o = { mac: d.mac, expiry: d.expiry, active: d.active !== false, note: (d.note || "").trim() };
-  if (withLists) o.playlists = d.playlists;
-  // the owner is sent only when the seller changed it in the details: "" gives the device back to him
-  if (d._distSet) o.dist = d.dist || null;
+// what is sent for a device: the note and "active" always, the date or the owner only when that is what changed (so that
+// a date that a distributor has just changed is not written over by an old one)
+function body(d, send) {
+  var o = { mac: d.mac, active: d.active !== false, note: (d.note || "").trim() };
+  if (send && send.exp) o.expiry = d.expiry;
+  if (send && send.dist) o.dist = d.dist || null;
   return o;
 }
 // one change of a device, saved at once; when the server does not accept it, the change is taken back
-function quick(d, change, msg) {
+function quick(d, change, msg, send, then) {
   if (d._busy || BUSY) return;
-  var o = { expiry: d.expiry, active: d.active };
+  var o = { expiry: d.expiry, active: d.active, note: d.note, dist: d.dist };
   change();
   d._busy = true; d._pick = false; d._st = stOf(d);
-  listD();
-  api("/api/admin/devices", "PUT", body(d, false)).then(function () {
-    d._busy = false; listD(); say(typeof msg == "function" ? msg() : msg);
+  viewRedraw();
+  api("/api/admin/devices", "PUT", body(d, send)).then(function () {
+    d._busy = false; viewRedraw(); say(typeof msg == "function" ? msg() : msg);
+    if (then) then();
   }).catch(function (e) {
-    d.expiry = o.expiry; d.active = o.active; d._busy = false; d._st = stOf(d); listD(); fail(e);
+    d.expiry = o.expiry; d.active = o.active; d.note = o.note; d.dist = o.dist;
+    d._busy = false; d._st = stOf(d); viewRedraw(); fail(e);
   });
 }
 function pickD(m) {
@@ -482,12 +480,12 @@ function openD(m) {
 function stopD(m) {
   var d = find(m);
   if (!d || !confirm("إيقاف الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " ؟")) return;
-  quick(d, function () { d.active = false; }, "تم إيقاف الجهاز");
+  quick(d, function () { d.active = false; }, "تم إيقاف الجهاز", {});
 }
 function startD(m) {
   var d = find(m);
   if (!d) return;
-  if (Date.parse(d.expiry) > Date.now()) quick(d, function () { d.active = true; }, "تم تفعيل الجهاز");
+  if (Date.parse(d.expiry) > Date.now()) quick(d, function () { d.active = true; }, "تم تفعيل الجهاز", {});
   else pickD(m);
 }
 function addDays(m, n) {
@@ -496,61 +494,46 @@ function addDays(m, n) {
   quick(d, function () {
     d.expiry = new Date(Math.max(Date.now(), t0(d.expiry)) + n * DAY).toISOString();
     d.active = true;
-  }, function () { return "تم التفعيل حتى " + d.expiry.slice(0, 10); });
+  }, function () { return "تم التفعيل حتى " + d.expiry.slice(0, 10); }, { exp: true });
 }
 
-// the details of a device (what is typed stays in the page until "حفظ")
-function ed(m, k, v) {
+// the details of a device: each field is saved when it is left
+function saveNote(m, v) {
   var d = find(m);
   if (!d) return;
-  d[k] = v; d._dirty = true;
-  d._st = stOf(d);
+  v = v.trim();
+  var was = d.note || "";
+  if (v === was.trim()) return;
+  if (d._busy) { say("الجهاز قيد الحفظ، أعد المحاولة بعد لحظة"); viewRedraw(); return; }
+  d.note = v;
+  api("/api/admin/devices", "PUT", body(d, {})).then(function () {
+    say("تم حفظ الاسم");
+    // the name on the card; the rest of the card stays as it is (what is typed in it is not wiped)
+    var s = document.querySelector("#dv-" + kid(m) + " .names small, #sd-" + kid(m) + " .names small");
+    if (s) s.textContent = v || "بدون ملاحظة";
+  }).catch(function (e) {
+    d.note = was;
+    viewRedraw();
+    fail(e);
+  });
 }
-function setExp(m, v) {
+function saveExp(m, v) {
   var d = find(m);
   if (!d || !v) return;
-  d.expiry = v + "T23:59:59.000Z"; d._dirty = true;
-  d._st = stOf(d);
+  var iso = v + "T23:59:59.000Z";
+  if (iso === d.expiry) return;
+  quick(d, function () { d.expiry = iso; }, "تم تغيير تاريخ الانتهاء", { exp: true });
 }
-function edPL(m, j, k, v) {
+function saveDist(m, v) {
   var d = find(m);
-  if (!d || !d.playlists[j]) return;
-  d.playlists[j][k] = v; d._dirty = true;
-}
-function addPL(m, srv) {
-  var d = find(m);
-  if (!d) return;
-  d.playlists.push(srv ? { id: newId(), name: "", server: "", user: "", pass: "", by: "admin" } : { id: newId(), name: "", url: "", by: "admin" });
-  d._dirty = true;
-  $("pl-" + kid(m)).innerHTML = plBlock(d);
-}
-function delPL(m, j) {
-  var d = find(m);
-  if (!d || !confirm("حذف هذا الاشتراك من الجهاز؟")) return;
-  d.playlists.splice(j, 1);
-  d._dirty = true;
-  $("pl-" + kid(m)).innerHTML = plBlock(d);
-}
-function saveD(m) {
-  var d = find(m);
-  if (!d || d._busy) return;
-  var pl = plClean(d.playlists, d);
-  if (!pl) return;
-  d.playlists = pl;
-  d._busy = true;
-  api("/api/admin/devices", "PUT", body(d, true)).then(function () {
-    d._busy = false; d._dirty = false; d._open = false; d._st = stOf(d);
-    var moved = d._distSet;
-    d._distSet = false;
-    listD(); say("تم حفظ الجهاز");
-    if (moved) dsReload(true);   // the count of devices of each distributor
-  }).catch(function (e) { d._busy = false; listD(); fail(e); });
+  if (!d || (d.dist || "") === v) return;
+  quick(d, function () { d.dist = v; }, "تم تغيير موزع الجهاز", { dist: true }, function () { dsReload(true); });
 }
 function delD(m) {
   var d = find(m);
   if (!d || !confirm("حذف الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " نهائياً؟\nيُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع.\nإن فتح التطبيق من جديد يُسجَّل كجهاز جديد.")) return;
   api("/api/admin/devices?mac=" + encodeURIComponent(m), "DELETE").then(function () {
-    drop(m); listD(); say("تم حذف الجهاز");
+    drop(m); viewRedraw(); say("تم حذف الجهاز");
   }).catch(fail);
 }
 
@@ -560,17 +543,17 @@ function normMac(s) {
   if (!/^[0-9a-f]{2}([:\-. ]?[0-9a-f]{2}){5}$/i.test(t)) return "";
   return t.toUpperCase().replace(/[^0-9A-F]/g, "").match(/.{2}/g).join(":");
 }
-function addForm() {
+function addForm(pre) {
   var o = LENGTHS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join("");
   return '<div class="card"><label>الماك (12 خانة، بالنقطتين أو بدونهما)</label>' +
-    '<input class="mono" type="text" id="nm" placeholder="AA:BB:CC:DD:EE:FF" autocapitalize="characters" autocomplete="off">' +
+    '<input class="mono" type="text" id="nm" placeholder="AA:BB:CC:DD:EE:FF" value="' + esc(pre || "") + '" autocapitalize="characters" autocomplete="off">' +
     '<label>اسم الزبون (اختياري)</label><input type="text" id="nn">' +
     '<label>مدة التفعيل</label><select id="nd">' + o + '</select>' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" onclick="addDev()">إضافة</button><button class="btn" onclick="toggleAdd()">إلغاء</button></div></div>';
 }
-function toggleAdd() {
-  ADD = !ADD;
-  $("dadd").innerHTML = ADD ? addForm() : "";
+function toggleAdd(pre, force) {
+  ADD = force ? true : !ADD;
+  $("dadd").innerHTML = ADD ? addForm(pre) : "";
   if (ADD) $("nm").focus();
 }
 function addDev() {
@@ -584,11 +567,16 @@ function addDev() {
   var exp = new Date(Date.now() + (Number($("nd").value) || 30) * DAY).toISOString();
   api("/api/admin/devices", "PUT", { mac: m, expiry: exp, active: true, note: $("nn").value.trim().slice(0, 500) }).then(function () {
     DQ = m; DF = "all"; DSHOW = 50; ADD = false;
-    return api("/api/admin/devices").then(function (list) { mergeD(list); if (T == 2) rD(); say("تمت إضافة الجهاز وتفعيله"); });
+    return api("/api/admin/devices").then(function (list) { mergeD(list); if (T == TAB_DEV) rD(); say("تمت إضافة الجهاز وتفعيله"); });
   }).catch(fail);
 }
 
-// the selection: one action for many devices
+// the selection: one action for many devices (it is switched on in "خيارات")
+function toggleSel() {
+  SELMODE = !SELMODE;
+  if (!SELMODE) SEL = {};
+  listD();
+}
 function selD(m, on) {
   if (on) SEL[m] = 1; else delete SEL[m];
   var e = $("dv-" + kid(m));
@@ -605,7 +593,7 @@ function clearSel() { SEL = {}; listD(); }
 function bulkBar() {
   var n = 0, k, e = $("bulk");
   for (k in SEL) n++;
-  var on = T == 2 && n > 0;
+  var on = T == TAB_DEV && SELMODE && n > 0;
   document.body.className = on ? "hasbulk" : "";
   e.style.display = on ? "flex" : "none";
   e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
@@ -656,19 +644,101 @@ function bulk(kind) {
   next();
 }
 
+// ---- the subscriptions: the devices that have one, the seller's own first and then those of each distributor -------
+// (the component that changes a subscription is in dist.js: it is the same on the page of a distributor)
+var SUBQ = "", SUBG = "all", SUBSHOW = 60;
+function subCmp(a, b) {
+  var x = a.note || "", y = b.note || "";
+  if (!x != !y) return x ? -1 : 1;
+  var c = x.localeCompare(y, "ar");
+  return c || (a.mac < b.mac ? -1 : 1);
+}
+function subGroups(toks) {
+  var g = [{ id: "-", name: "أجهزتي", list: [] }], by = { "-": g[0] };
+  DSL.forEach(function (x) { var o = { id: x.id, name: x.name, list: [] }; g.push(o); by[x.id] = o; });
+  D.forEach(function (d) {
+    if (!d.playlists.length || !devMatch(d, toks, true)) return;
+    var o = by[d.dist || "-"];
+    if (!o) { o = by[d.dist] = { id: d.dist, name: "موزع محذوف", list: [] }; g.push(o); }
+    o.list.push(d);
+  });
+  g.forEach(function (o) { o.list.sort(subCmp); });
+  return g;
+}
+function rSub() {
+  $("view").innerHTML = '<div class="bar"><input type="text" id="sq2" placeholder="ابحث في الاشتراكات: ماك، اسم، مستخدم..." value="' + esc(SUBQ) + '" oninput="SUBQ=this.value;SUBSHOW=60;subTabDraw()"></div>' +
+    '<div class="chips" id="sgchips"></div><div id="sginfo"></div><div id="sglist"></div><div id="sgmore"></div>';
+  subTabDraw();
+}
+function subCard(d) {
+  var m = d.mac, k = "'" + m + "'", open = !!(SUBOPEN[m] || SUBF[m]);
+  var lines = open ? "" : '<div class="sbls">' + d.playlists.map(function (p) { return '<div class="sbl">' + esc(subLabel(p)) + '</div>'; }).join("") + '</div>';
+  return '<div class="card dev sbd" id="sd-' + kid(m) + '"><div class="head">' +
+    '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) + '</div>' +
+    lines + (open ? '<div class="det">' + subBlock("a", d) + '</div>' : "") +
+    '<div class="acts"><button class="btn" onclick="subTog(' + k + ')">' + (open ? "إخفاء ⌃" : "تعديل الاشتراكات ⌄") + '</button></div></div>';
+}
+function subTog(m) {
+  if (SUBOPEN[m] || SUBF[m]) { delete SUBOPEN[m]; delete SUBF[m]; } else SUBOPEN[m] = true;
+  subTabDraw();
+}
+function subTabDraw() {
+  if (!$("sglist")) return;
+  var toks = qTokens(SUBQ), g = subGroups(toks), tot = 0, dev = 0, shown = 0, more = 0, h = "", chips;
+  g.forEach(function (o) { dev += o.list.length; o.list.forEach(function (d) { tot += d.playlists.length; }); });
+  chips = '<button class="chip' + (SUBG == "all" ? " on" : "") + '" onclick="SUBG=\'all\';SUBSHOW=60;subTabDraw()">الكل <b>' + dev + '</b></button>';
+  g.forEach(function (o) {
+    if (!o.list.length) return;
+    chips += '<button class="chip' + (SUBG == o.id ? " on" : "") + '" onclick="SUBG=\'' + o.id + '\';SUBSHOW=60;subTabDraw()">' + esc(o.name) + ' <b>' + o.list.length + '</b></button>';
+  });
+  // one owner only (no distributors yet): nothing to choose between
+  $("sgchips").innerHTML = g.filter(function (o) { return o.list.length; }).length > 1 ? chips : "";
+  $("sginfo").innerHTML = '<div class="selrow"><span>' + dev + ' جهاز · ' + tot + ' اشتراك</span></div>';
+  g.forEach(function (o) {
+    if ((SUBG != "all" && SUBG != o.id) || !o.list.length) return;
+    var sec = "", subs = 0;
+    o.list.forEach(function (d) {
+      subs += d.playlists.length;
+      if (shown < SUBSHOW) { sec += subCard(d); shown++; } else more++;
+    });
+    if (sec) h += '<div class="grp"><b>' + esc(o.name) + '</b><span>' + o.list.length + ' جهاز · ' + subs + ' اشتراك</span></div>' + sec;
+  });
+  $("sglist").innerHTML = h || '<div class="card">' + (toks.length ? "لا توجد نتائج" : "لا توجد أجهزة عليها اشتراكات بعد. لإضافة اشتراك افتح «الأجهزة» واضغط «+ اشتراك» على الجهاز.") + '</div>';
+  $("sgmore").innerHTML = more ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="SUBSHOW+=60;subTabDraw()">عرض المزيد (' + more + ')</button>' : "";
+}
+
 // ---- the settings ------------------------------------------------------------------------------------------
 function fc(k, lab, t, hint) {
   return '<label>' + lab + '</label><input type="' + t + '" value="' + esc(C[k]) + '" oninput="C.' + k + '=this.value">' +
     (hint ? '<small class="hint">' + hint + '</small>' : "");
 }
+// a link to give to somebody, to copy
+function linkRow(label, url) {
+  return '<label>' + label + '</label><div class="row" style="flex-wrap:nowrap"><input class="mono" type="text" readonly value="' + esc(url) + '" onfocus="this.select()" style="flex:1;min-width:0">' +
+    '<button class="btn" onclick="copyText(\'' + url + '\')">نسخ</button></div>';
+}
+// the packages are in the settings: they are changed rarely
+var SRVOPEN = false;
+function srvBox() {
+  var e = $("srvbox");
+  if (!e) return;
+  e.innerHTML = '<div class="row" style="justify-content:space-between"><b>السيرفرات (' + S.length + ')</b>' +
+    '<button class="btn sm" onclick="SRVOPEN=!SRVOPEN;srvBox()">' + (SRVOPEN ? "إخفاء ⌃" : "تعديل ⌄") + '</button></div>';
+  $("srvbody").innerHTML = SRVOPEN ? '<div class="bar"><input type="text" id="sq" placeholder="ابحث عن سيرفر..." value="' + esc(Q) + '" oninput="Q=this.value;listS()">' +
+    '<button class="btn sm" onclick="addS()">+</button><button class="btn pri sm" onclick="saveS()">حفظ</button></div><div id="slist"></div>' : "";
+  if (SRVOPEN) listS();
+}
 function rC() {
-  $("view").innerHTML = '<div class="card">' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
+  $("view").innerHTML = '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>' +
+    '<div class="card" id="srvbox"></div><div id="srvbody"></div>' +
+    '<div class="card">' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
     '<label>رسالة لكل المستخدمين</label><input type="text" value="' + esc(MSG) + '" oninput="MSG=this.value">' +
     fc("trialDays", "أيام التجربة للجهاز الجديد", "number", "0 = بلا تجربة: الجهاز الجديد يظهر في «الأجهزة» بحالة «بانتظار التفعيل» ولا يعمل حتى تفعّله أنت.") +
     fc("speedTestUrl", "رابط ملف اختبار السرعة (اختياري)", "text") +
     (C.contactPhone !== undefined ? fc("contactPhone", "رقم واتساب الإدارة (يفتحه رمز QR في التطبيق)", "text",
       "بالصيغة الدولية بدون + ولا صفر في أولها، مثل 905374566687. الزبون الذي ليس له موزع يتواصل مع هذا الرقم، وزبائن كل موزع يتواصلون مع رقم موزعهم.") : "") +
     '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الإعدادات</button><button class="btn" onclick="logout()">خروج</button></div></div>';
+  srvBox();
 }
 function saveC() {
   // "matches" stays in the stored message as an empty list: old app versions read that key

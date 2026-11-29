@@ -60,7 +60,10 @@ function copyText(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { say("تم النسخ"); }, old);
   else old();
 }
-function panelUrl() { return location.href.split("#")[0].split("?")[0]; }
+// the address that a distributor is given: always the panel's own, whatever address this page was opened from
+var HOMEURL = "https://panel.halepsat.org";
+var GETURL = "https://get.halepsat.org";
+function panelUrl() { return HOMEURL; }
 function waUrl(phone, text) { return "https://wa.me/" + phone + (text ? "?text=" + encodeURIComponent(text) : ""); }
 
 // the log of the points, one line each (the seller sees it for all, a distributor for himself)
@@ -144,6 +147,12 @@ function dsDraw() {
   // the list could not be read (a Worker without the distributors, or one whose database has not been migrated yet)
   $("dsl").innerHTML = h || '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>';
 }
+// how many of the devices of a distributor have a subscription (the devices of the seller's page are in D)
+function dsWithSubs(id) {
+  var n = 0;
+  D.forEach(function (d) { if (d.dist === id && d.playlists.length) n++; });
+  return n;
+}
 function dsCard(x) {
   var k = "'" + x.id + "'";
   var open = DSO[x.id], pf = DSP[x.id];
@@ -151,7 +160,7 @@ function dsCard(x) {
     '<div class="logo">' + esc((x.name || "?").charAt(0)) + '</div>' +
     '<div class="names"><b>' + esc(x.name) + '</b><small>' + (x.username ? 'المستخدم <span class="mono">' + esc(x.username) + '</span> · ' : '') + 'واتساب <span class="mono">+' + esc(x.phone) + '</span></small></div>' +
     '<span class="pill' + (x.active ? "" : " off") + '">' + (x.active ? "فعّال" : "معطّل") + '</span></div>' +
-    '<div class="meta"><b class="bal2">' + money(x.points) + '</b> ' + (x.points >= 3 && x.points <= 10 ? "نقاط" : "نقطة") + ' · أجهزته ' + x.devices + ' (فعّالة ' + x.live + ') · آخر دخول: ' + (x.last_login ? ago(x.last_login) : "لم يدخل بعد") + '</div>' +
+    '<div class="meta"><b class="bal2">' + money(x.points) + '</b> ' + (x.points >= 3 && x.points <= 10 ? "نقاط" : "نقطة") + ' · أجهزته ' + x.devices + ' (فعّالة ' + x.live + ') · بها اشتراك ' + dsWithSubs(x.id) + ' · آخر دخول: ' + (x.last_login ? ago(x.last_login) : "لم يدخل بعد") + '</div>' +
     '<div class="acts"><button class="btn go" onclick="dsPts(' + k + ')">' + (pf ? "إخفاء ⌃" : "شحن / خصم نقاط") + '</button>' +
     '<button class="btn" onclick="dsLog(' + k + ')">السجل</button>' +
     '<button class="btn" onclick="dsOpen(' + k + ')">' + (open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button></div>' +
@@ -354,14 +363,61 @@ function dsTest(id) {
   if (x) window.open(waUrl(String(x.phone || "").replace(/\D/g, "")), "_blank");
 }
 
-// ---- a subscription of a device: an M3U link, or a server of the seller with a user name and a password ----
-// (shared by the seller's devices and the distributor's devices). A row of a server has "server" (its id, "" until one
-// is chosen), "user" and "pass"; the Worker makes the link from the server's host, so a distributor never sees it.
+// ---- finding a device: the words typed in a search box ---------------------------------------------------------
+// Every word must be somewhere in the device (its MAC with or without the colons, its key, the name of the customer, its
+// subscriptions: their names, their servers and their user names, and, on the seller's page, the name of its distributor).
+// Arabic digits count as digits. The seller's and the distributor's pages use the same two functions.
+function qTokens(q) {
+  return String(q || "").replace(/[٠-٩۰-۹]/g, function (c) {
+    var n = c.charCodeAt(0);
+    return String(n >= 0x06f0 ? n - 0x06f0 : n - 0x0660);
+  }).trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+function devMatch(d, toks, withOwner) {
+  if (!toks.length) return true;
+  var t = [d.mac, d.mac.replace(/:/g, ""), d.key || "", d.note || ""], hay, i;
+  d.playlists.forEach(function (p) { t.push(subText(p)); });
+  if (withOwner && d.dist) t.push(distName(d.dist));
+  hay = t.join(" ").toLowerCase();
+  for (i = 0; i < toks.length; i++) {
+    var w = toks[i], wn = w.replace(/[:\-]/g, "");
+    if (hay.indexOf(w) < 0 && !(wn && hay.indexOf(wn) >= 0)) return false;
+  }
+  return true;
+}
+// the filters of the lists (the chips): the same on the seller's page and on the page of a distributor
+var CHIPS = [["all", "الكل"], ["active", "فعّال"], ["expired", "منتهٍ"], ["stopped", "موقوف"], ["waiting", "بانتظار التفعيل"], ["new", "جديد"], ["subs", "لها اشتراك"]];
+function passFilter(d, f) {
+  if (f == "all") return true;
+  if (f == "new") return isNew(d);
+  if (f == "subs") return d.playlists.length > 0;
+  return d._st == f;
+}
+function countsOf(list) {
+  var c = { all: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0, subs: 0 };
+  list.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; if (d.playlists.length) c.subs++; });
+  return c;
+}
+
+// ---- the subscriptions of a device ---------------------------------------------------------------------------
+// One component for the seller's page (w = "a": the devices are in D and are saved through /api/admin/devices) and for the
+// page of a distributor (w = "d": DVL, /api/dist/device). A subscription is an M3U link, or a server of the seller with a
+// user name and a password ("server" is its id; the Worker makes the link from the server's host, so a distributor never
+// sees it).
+//   "تحديث"               changes a subscription where it is: it keeps its id, so the card of the customer in the app stays the
+//                         same card (his favourites and his last category stay with it)
+//   "+ إضافة اشتراك جديد"  makes one more subscription (one more card in the app)
+// Every change is saved at once (there is no "save" for the whole device). When the server does not accept it nothing
+// changes, and what was typed stays in the form.
+var SUBF = {};       // the form that is open, by MAC: {id, type, name, server, user, pass, url}; id "" is a new subscription
+var SUBOPEN = {};    // the devices that are open in the tab of the subscriptions
+var MAXPL = 10;      // what the Worker keeps for a device
+
+// who may not change a subscription ("" when the one looking at it may): the Worker keeps the same rule
 function plServers() {
   if (ROLE == "dist") return DVSRV;
   return (S || []).filter(function (s) { return s.visible !== false; });
 }
-// who locked a subscription against the one looking at it ("" when he may change it): the Worker keeps the same rule
 function plLock(p, d) {
   if (!p || !p.by) return "";
   // the seller may change or remove any subscription; a distributor not the seller's
@@ -372,57 +428,202 @@ function plSrvName(id) {
   for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i].nameAr || l[i].nameEn || "";
   return "";
 }
-function plRow(p, k, j, edFn, delFn, lock) {
+function isSrv(p) { return !!p && p.server != null && String(p.server) !== ""; }
+function subDev(w, m) { return w == "d" ? dvFind(m) : find(m); }
+function subFind(d, id) {
+  for (var i = 0; i < d.playlists.length; i++) if (d.playlists[i].id === id) return d.playlists[i];
+  return null;
+}
+// the host of a link, to say which one it is without showing the user name and the password that are in it
+function subHost(u) {
+  var m = /^[a-z]+:\/\/([^\/?#]+)/i.exec(String(u || ""));
+  return m ? m[1] : String(u || "").slice(0, 40);
+}
+// what a subscription is called, in words (plain text: the lines of the list, and what the search looks in)
+function subText(p) {
+  if (isSrv(p)) return [p.name, plSrvName(p.server), p.user].filter(Boolean).join(" ");
+  return [p.name, subHost(p.url)].filter(Boolean).join(" ");
+}
+function subLabel(p) {
+  if (isSrv(p)) return [p.name || plSrvName(p.server) || "سيرفر", p.user].filter(Boolean).join(" · ");
+  return [p.name || "M3U", subHost(p.url)].filter(Boolean).join(" · ");
+}
+function subNewId(d) {
+  var id;
+  do { id = newId(); } while (id.length < 4 || subFind(d, id));
+  return id;
+}
+
+// where the lists are drawn again after a change
+function subRedraw(w, m) {
+  if (w == "d") dvList();
+  else if (T == TAB_SUB) subTabDraw();
+  else listD();
+}
+function subFocus(m) {
+  var e = document.getElementById("sbf-" + kid(m));
+  if (e && e.scrollIntoView) { try { e.scrollIntoView({ block: "nearest" }); } catch (x) { /* an old browser */ } }
+}
+
+function subRow(w, d, p) {
+  var m = d.mac, k = "'" + m + "'", W = "'" + w + "'", id = "'" + p.id + "'";
+  if (SUBF[m] && SUBF[m].id === p.id) return subForm(w, d);
+  var lock = plLock(p, d), srv = isSrv(p), sname = srv ? plSrvName(p.server) : "";
+  var title = esc(p.name || sname || (srv ? "سيرفر" : "رابط M3U"));
   if (lock) {
-    var what = p.server != null ? (plSrvName(p.server) || "سيرفر") + (p.user ? ' · <span class="mono">' + esc(p.user) + '</span>' : "") : '<span class="mono">M3U</span>';
-    return '<div class="pl lk"><div class="row" style="flex-wrap:nowrap"><span class="lkic">🔒</span><div style="flex:1;min-width:0"><b>' + esc(p.name || plSrvName(p.server) || "اشتراك") + '</b>' +
-      '<small>' + what + ' · أضافه ' + esc(lock) + '، ولا يحذفه أو يعدّله غيره</small></div></div></div>';
+    var what = srv ? (sname ? esc(sname) + " · " : "") + '<span class="mono">' + esc(p.user) + '</span>' : '<span class="mono">M3U</span>';
+    return '<div class="sb lk"><span class="lkic">🔒</span><div class="sb-t"><b>' + title + '</b><small>' + what + ' · أضافه ' + esc(lock) + '، ولا يعدّله أو يحذفه غيره</small></div></div>';
   }
-  var x = '<button class="btn sm x" onclick="' + delFn + '(' + k + ',' + j + ')">✕</button>';
-  var srv = p.server != null;
-  var nm = '<input type="text" placeholder="اسم الاشتراك (يظهر للزبون' + (srv ? '، فارغ = اسم السيرفر' : '') + ')" value="' + esc(p.name) + '" oninput="' + edFn + '(' + k + ',' + j + ',\'name\',this.value)">';
-  if (!srv) {
-    return '<div class="pl">' + nm +
-      '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input class="mono" type="text" placeholder="http://...get.php?username=...&password=..." value="' + esc(p.url) + '" oninput="' + edFn + '(' + k + ',' + j + ',\'url\',this.value)" style="flex:1;min-width:0">' + x + '</div></div>';
-  }
-  var ops = '<option value="">— اختر السيرفر —</option>', found = false;
-  plServers().forEach(function (s) {
-    var on = String(s.id) === String(p.server);
-    if (on) found = true;
-    ops += '<option value="' + esc(s.id) + '"' + (on ? " selected" : "") + '>' + esc(s.nameAr || s.nameEn || s.id) + (s.nameEn && s.nameAr ? " · " + esc(s.nameEn) : "") + '</option>';
-  });
-  if (p.server && !found) ops += '<option value="' + esc(p.server) + '" selected>سيرفر محذوف أو مخفي</option>';
-  return '<div class="pl"><div class="row" style="flex-wrap:nowrap"><select onchange="' + edFn + '(' + k + ',' + j + ',\'server\',this.value)" style="flex:1;min-width:0">' + ops + '</select>' + x + '</div>' +
-    '<div class="row" style="margin-top:6px;flex-wrap:nowrap"><input class="mono" type="text" placeholder="اسم المستخدم" value="' + esc(p.user) + '" autocapitalize="off" spellcheck="false" oninput="' + edFn + '(' + k + ',' + j + ',\'user\',this.value)" style="flex:1;min-width:0">' +
-    '<input class="mono" type="text" placeholder="كلمة المرور" value="' + esc(p.pass) + '" autocapitalize="off" spellcheck="false" oninput="' + edFn + '(' + k + ',' + j + ',\'pass\',this.value)" style="flex:1;min-width:0"></div>' +
-    '<div style="margin-top:6px">' + nm + '</div></div>';
+  var sub = srv ? (sname && p.name && p.name !== sname ? esc(sname) + " · " : "") + '<span class="mono">' + esc(p.user) + '</span>' : '<span class="mono">' + esc(subHost(p.url)) + '</span>';
+  var subc = srv ? "" : ' class="ltr"';
+  var warn = srv && !sname ? '<small class="warn">السيرفر محذوف أو مخفي: لا يصل هذا الاشتراك للزبون</small>' : "";
+  var b = d._busy ? " disabled" : "";
+  return '<div class="sb"><div class="sb-t"><b>' + title + '</b><small' + subc + '>' + sub + '</small>' + warn + '</div>' +
+    '<div class="sb-a"><button class="btn sm" onclick="subOpen(' + W + ',' + k + ',' + id + ')"' + b + '>تحديث</button>' +
+    '<button class="btn sm x" onclick="subDel(' + W + ',' + k + ',' + id + ')"' + b + '>حذف</button></div></div>';
 }
-// what is sent: a link row needs its link, a server row its server, user name and password. A row that is half
-// filled is an error (null is returned and the reason is said), an empty one is dropped.
-function plClean(list, d) {
-  var out = [], bad = "";
-  list.forEach(function (p) {
-    // a locked one goes back as it is (the Worker keeps its own copy of it anyway)
-    if (plLock(p, d)) { out.push(p); return; }
-    var name = (p.name || "").trim();
-    if (p.server != null) {
-      var u = (p.user || "").trim(), w = (p.pass || "").trim();
-      if (!p.server && !u && !w) return;
-      if (!p.server) { bad = bad || "اختر السيرفر لكل اشتراك"; return; }
-      if (!u || !w) { bad = bad || "اكتب اسم المستخدم وكلمة المرور لكل اشتراك"; return; }
-      if (/\s/.test(u + w)) { bad = bad || "اسم المستخدم وكلمة المرور بدون مسافات"; return; }
-      out.push({ id: p.id || newId(), name: name, server: String(p.server), user: u, pass: w });
-      return;
-    }
-    var l = (p.url || "").trim();
-    if (!l) return;
+
+function subForm(w, d) {
+  var m = d.mac, k = "'" + m + "'", W = "'" + w + "'", f = SUBF[m], upd = !!f.id, srv = f.type == "server", sv = plServers();
+  var enter = ' onkeydown="if(event.key===\'Enter\')subSave(' + W + ',' + k + ')"';
+  var h = '<div class="sbf" id="sbf-' + kid(m) + '"><div class="sbf-h">' + (upd ? "تحديث هذا الاشتراك: يبقى نفس البطاقة عند الزبون" : "اشتراك جديد: يظهر بطاقة جديدة عند الزبون") + '</div>';
+  if (sv.length) {
+    h += '<div class="seg2"><button class="' + (srv ? "on" : "") + '" onclick="subType(' + W + ',' + k + ',\'server\')">من سيرفر</button>' +
+      '<button class="' + (srv ? "" : "on") + '" onclick="subType(' + W + ',' + k + ',\'m3u\')">رابط M3U</button></div>';
+  }
+  if (srv) {
+    var ops = '<option value="">— اختر السيرفر —</option>', found = false;
+    sv.forEach(function (s) {
+      var on = String(s.id) === String(f.server);
+      if (on) found = true;
+      ops += '<option value="' + esc(s.id) + '"' + (on ? " selected" : "") + '>' + esc(s.nameAr || s.nameEn || s.id) + (s.nameEn && s.nameAr ? " · " + esc(s.nameEn) : "") + '</option>';
+    });
+    if (f.server && !found) ops += '<option value="' + esc(f.server) + '" selected>سيرفر محذوف أو مخفي</option>';
+    h += '<select class="sbsel" onchange="subEd(' + k + ',\'server\',this.value)">' + ops + '</select>' +
+      '<div class="row2"><input class="mono" type="text" placeholder="اسم المستخدم" value="' + esc(f.user) + '" autocapitalize="off" autocomplete="off" spellcheck="false" oninput="subEd(' + k + ',\'user\',this.value)"' + enter + '>' +
+      '<input class="mono" type="text" placeholder="كلمة المرور" value="' + esc(f.pass) + '" autocapitalize="off" autocomplete="off" spellcheck="false" oninput="subEd(' + k + ',\'pass\',this.value)"' + enter + '></div>';
+  } else {
+    h += '<input class="mono" type="text" placeholder="http://...get.php?username=...&password=..." value="' + esc(f.url) + '" autocapitalize="off" autocomplete="off" spellcheck="false" oninput="subEd(' + k + ',\'url\',this.value)"' + enter + '>';
+  }
+  h += '<input type="text" maxlength="60" placeholder="' + (srv ? "الاسم (فارغ = اسم السيرفر)" : "الاسم (اختياري)") + '" value="' + esc(f.name) + '" oninput="subEd(' + k + ',\'name\',this.value)"' + enter + '>' +
+    '<div class="row"><button class="btn ' + (upd ? "go" : "pri") + '" style="flex:1" onclick="subSave(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>' + (upd ? "حفظ التحديث" : "إضافة الاشتراك") + '</button>' +
+    '<button class="btn" onclick="subCancel(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>إلغاء</button></div></div>';
+  return h;
+}
+
+// the subscriptions of a device with what can be done to them: the part of the details that matters most
+function subBlock(w, d) {
+  var m = d.mac, k = "'" + m + "'", W = "'" + w + "'", f = SUBF[m], h = "", n = d.playlists.length;
+  d.playlists.forEach(function (p) { h += subRow(w, d, p); });
+  if (f && !f.id) h += subForm(w, d);
+  else if (n < MAXPL) h += '<button class="btn go sb-add" onclick="subOpen(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>+ إضافة اشتراك جديد</button>';
+  else h += '<div class="meta">وصلت إلى الحد الأقصى: ' + MAXPL + ' اشتراكات لهذا الجهاز</div>';
+  return '<div class="sbs"><div class="sbh">اشتراكات الزبون' + (n ? ' <b>' + n + '</b>' : "") + '</div>' +
+    (n || (f && !f.id) ? "" : '<div class="meta" style="margin:2px 4px 8px">لا يوجد اشتراك على هذا الجهاز بعد</div>') + h + '</div>';
+}
+
+// "تحديث" (with the id of a subscription) or "+ إضافة" (without one): the form is opened
+function subOpen(w, m, id) {
+  var d = subDev(w, m), f;
+  if (!d || d._busy) return;
+  if (id) {
+    var p = subFind(d, id);
+    if (!p || plLock(p, d)) return;
+    f = isSrv(p) ? { id: id, type: "server", name: p.name || "", server: String(p.server), user: p.user || "", pass: p.pass || "", url: "" }
+      : { id: id, type: "m3u", name: p.name || "", server: "", user: "", pass: "", url: p.url || "" };
+  } else if (SUBF[m] && !SUBF[m].id) {
+    d._open = true;
+    if (T == TAB_SUB) SUBOPEN[m] = true;
+    subRedraw(w, m); subFocus(m);
+    return;
+  } else {
+    f = { id: "", type: plServers().length ? "server" : "m3u", name: "", server: "", user: "", pass: "", url: "" };
+  }
+  SUBF[m] = f;
+  d._open = true;
+  if (T == TAB_SUB) SUBOPEN[m] = true;
+  subRedraw(w, m);
+  subFocus(m);
+}
+function subCancel(w, m) {
+  delete SUBF[m];
+  subRedraw(w, m);
+}
+function subType(w, m, t) {
+  var f = SUBF[m];
+  if (!f || f.type == t) return;
+  f.type = t;
+  subRedraw(w, m);
+}
+function subEd(m, k, v) {
+  if (SUBF[m]) SUBF[m][k] = v;
+}
+
+// what is sent for a form: null (and the reason is said) when it is not complete
+function subEntry(w, d, f) {
+  var e = { name: (f.name || "").trim().slice(0, 60) }, old = f.id ? subFind(d, f.id) : null;
+  if (f.type == "server") {
+    var u = (f.user || "").trim(), pw = (f.pass || "").trim();
+    if (!f.server) { say("اختر السيرفر"); return null; }
+    if (!u || !pw) { say("اكتب اسم المستخدم وكلمة المرور"); return null; }
+    if (/\s/.test(u + pw)) { say("اسم المستخدم وكلمة المرور بدون مسافات"); return null; }
+    e.server = String(f.server); e.user = u; e.pass = pw;
+  } else {
+    var l = (f.url || "").trim();
+    if (!l) { say("اكتب رابط M3U"); return null; }
     if (l.indexOf("://") < 0) l = "http://" + l;
-    out.push({ id: p.id || newId(), name: name, url: l });
-  });
-  if (bad) { say(bad); return null; }
-  return out;
+    if (!/^https?:\/\/[^\s]+$/i.test(l)) { say("الرابط غير صحيح"); return null; }
+    e.url = l;
+  }
+  if (!old && d.playlists.length >= MAXPL) { say("الحد الأقصى " + MAXPL + " اشتراكات لكل جهاز"); return null; }
+  e.id = f.id || subNewId(d);
+  // the Worker keeps who added a subscription: the seller changing one leaves it the distributor's
+  e.by = w == "d" ? ((DVM && DVM.id) || "") : (old && old.by ? old.by : "admin");
+  return e;
 }
-var PLBTN = "+ اشتراك من سيرفر";
+// the whole list of the device, saved
+function subPut(w, d, list) {
+  if (w == "d") return api("/api/dist/device", "PUT", { mac: d.mac, playlists: list });
+  // the date is not sent: the Worker keeps the one it has (a distributor may have renewed the device a minute ago)
+  return api("/api/admin/devices", "PUT", { mac: d.mac, active: d.active !== false, note: (d.note || "").trim(), playlists: list });
+}
+function subSave(w, m) {
+  var d = subDev(w, m), f = SUBF[m];
+  if (!d || !f || d._busy) return;
+  var e = subEntry(w, d, f);
+  if (!e) return;
+  var was = f.id ? subFind(d, f.id) : null;
+  var list = was ? d.playlists.map(function (p) { return p.id === f.id ? e : p; }) : d.playlists.concat([e]);
+  d._busy = true;
+  subRedraw(w, m);
+  subPut(w, d, list).then(function () {
+    d._busy = false; d.playlists = list; delete SUBF[m];
+    subRedraw(w, m);
+    say(was ? "تم تحديث الاشتراك في مكانه" : "تمت إضافة الاشتراك");
+  }).catch(function (er) {
+    d._busy = false;
+    subRedraw(w, m);
+    fail(er);
+  });
+}
+function subDel(w, m, id) {
+  var d = subDev(w, m), p = d && subFind(d, id);
+  if (!d || !p || d._busy || plLock(p, d)) return;
+  if (!confirm("حذف هذا الاشتراك من الجهاز؟\nيختفي من التطبيق عند الزبون.")) return;
+  var list = d.playlists.filter(function (x) { return x.id !== id; });
+  d._busy = true;
+  subRedraw(w, m);
+  subPut(w, d, list).then(function () {
+    d._busy = false; d.playlists = list;
+    if (SUBF[m] && SUBF[m].id === id) delete SUBF[m];
+    subRedraw(w, m);
+    say("تم حذف الاشتراك");
+  }).catch(function (er) {
+    d._busy = false;
+    subRedraw(w, m);
+    fail(er);
+  });
+}
 
 // =====================================================================================================
 // the page of a distributor
@@ -507,11 +708,10 @@ function dvPrices() {
 function dvDraw() {
   if (!$("dvlist")) {
     $("view").innerHTML = '<div class="card hdr" id="dvhead"></div>' +
-      '<div class="row" style="margin-bottom:8px"><button class="btn" id="dvaddb" onclick="dvToggleAdd()">+ إضافة جهاز</button>' +
-      '<input type="text" id="dvq" placeholder="ابحث بالماك أو الاسم..." value="' + esc(DVQ) + '" oninput="DVQ=this.value;DVSHOW=50;dvList()" style="flex:1;min-width:120px">' +
-      '<button class="btn sm" id="dvref" onclick="dvReload()" title="تحديث">↻</button></div>' +
+      '<div class="bar"><input type="text" id="dvq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DVQ) + '" oninput="DVQ=this.value;DVSHOW=50;dvList()">' +
+      '<button class="btn pri sm" id="dvaddb" onclick="dvToggleAdd()">+ جهاز</button></div>' +
       '<div id="dvadd">' + (DVADD ? dvAddForm() : "") + '</div>' +
-      '<div class="chips" id="dvchips"></div><div id="dvlist"></div><div id="dvmore"></div>' +
+      '<div class="chips" id="dvchips"></div><div id="dvinfo"></div><div id="dvlist"></div><div id="dvmore"></div>' +
       '<div class="card" id="dvlog"></div>';
   }
   dvHead();
@@ -524,51 +724,54 @@ function dvHead() {
     '<button class="btn sm" onclick="logout()">خروج</button></div>' +
     '<div class="bal"><span>رصيدك</span><b id="dvbal">' + money(me.points) + '</b><span>' + (me.points >= 3 && me.points <= 10 ? "نقاط" : "نقطة") + '</span></div>' +
     '<div class="meta">' + dvPrices() + '</div>' +
-    '<div class="meta">رقم واتساب الظاهر في الـQR لزبائنك: <span class="mono">+' + esc(me.phone) + '</span></div>';
+    '<div class="meta">رقم واتساب الظاهر في الـQR لزبائنك: <span class="mono">+' + esc(me.phone) + '</span></div>' +
+    '<div class="meta">رابط تحميل التطبيق لزبائنك: <span class="mono">' + esc(GETURL.replace(/^https?:\/\//, "")) + '</span> <button class="lnk" onclick="copyText(GETURL)">نسخ</button></div>';
 }
 function dvLogBox() {
   $("dvlog").innerHTML = '<div class="row" style="justify-content:space-between"><b>سجل نقاطك</b><button class="btn sm" onclick="DVLG=!DVLG;dvLogBox()">' + (DVLG ? "إخفاء ⌃" : "عرض ⌄") + '</button></div>' +
     (DVLG ? lgRows(DVLOG, false) : "");
 }
-function dvCounts() {
-  var c = { all: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0 };
-  DVL.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; });
-  return c;
-}
+// a search looks in all the devices (the chip that was on is put aside); without one the chip decides
 function dvView() {
-  var q = DVQ.trim().toLowerCase(), qn = q.replace(/[:\s-]/g, ""), out = [];
+  var toks = qTokens(DVQ), out = [];
   DVL.forEach(function (d) {
-    if (!(DVF == "all" || (DVF == "new" ? isNew(d) : d._st == DVF))) return;
-    if (q) {
-      var names = d.playlists.map(function (p) { return p.name; }).join(" ");
-      var hay = (d.mac + " " + d.mac.replace(/:/g, "") + " " + d.note + " " + names).toLowerCase();
-      if (hay.indexOf(q) < 0 && (!qn || hay.indexOf(qn) < 0)) return;
-    }
+    if (toks.length) { if (!devMatch(d, toks, false)) return; }
+    else if (!passFilter(d, DVF)) return;
     out.push(d);
   });
   return out.sort(function (a, b) { return t0(b.created) - t0(a.created); });
 }
 function dvList() {
   if (!$("dvlist")) return;
-  var cn = dvCounts(), v = dvView(), n = Math.min(v.length, DVSHOW), h = "", i;
+  var q = DVQ.trim(), cn = countsOf(DVL), v = dvView(), n = Math.min(v.length, DVSHOW), h = "", i;
   $("dvchips").innerHTML = CHIPS.map(function (c) {
-    return '<button class="chip' + (DVF == c[0] ? " on" : "") + '" onclick="DVF=\'' + c[0] + '\';DVSHOW=50;dvList()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
+    return '<button class="chip' + (!q && DVF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DVQ=\'\';$(\'dvq\').value=\'\';DVF=\'' + c[0] + '\';DVSHOW=50;dvList()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
   }).join("");
+  $("dvinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل أجهزتك: " + v.length : (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
+    '<button class="lnk" id="dvref" onclick="dvReload()">↻ تحديث</button></div>';
   for (i = 0; i < n; i++) h += dvCard(v[i]);
-  $("dvlist").innerHTML = h || '<div class="card">' + (DVL.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد. اضغط «+ إضافة جهاز»، أو اطلب من زبائنك كتابة رمزك في التطبيق فتظهر أجهزتهم هنا.") + '</div>';
+  if (!h) {
+    var mac = q ? normMac(q) : "";
+    h = '<div class="card">' + (DVL.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد. اضغط «+ جهاز»، أو اطلب من زبائنك كتابة رمزك في التطبيق فتظهر أجهزتهم هنا.") +
+      (mac ? '<div class="row" style="margin-top:8px"><button class="btn go" onclick="dvToggleAdd(\'' + mac + '\',true)">+ إضافة الجهاز ' + mac + '</button></div>' : "") + '</div>';
+  }
+  $("dvlist").innerHTML = h;
   $("dvmore").innerHTML = v.length > n ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="DVSHOW+=50;dvList()">عرض المزيد (' + (v.length - n) + ')</button>' : "";
 }
 
 function dvCard(d) {
-  var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts;
-  if (s == "stopped") acts = '<span class="meta" style="margin:0">موقوف من الإدارة: لا يمكن تفعيله، تواصل معها</span>';
-  else acts = '<button class="btn go" onclick="dvPick(' + k + ')"' + b + '>' + (s == "active" ? "تمديد" : "تفعيل") + '</button>';
-  acts += '<button class="btn" onclick="dvOpen(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
+  var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts = "";
+  if (s != "stopped") acts += '<button class="btn go" onclick="dvPick(' + k + ')"' + b + '>' + (s == "active" ? "تمديد" : "تفعيل") + '</button>';
+  acts += '<button class="btn" onclick="subOpen(\'d\',' + k + ')"' + b + '>+ اشتراك</button>' +
+    '<button class="btn" onclick="dvOpen(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
   return '<div class="card dev" id="dv-' + kid(m) + '"><div class="head">' +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) + '</div>' +
-    '<div class="meta">' + metaOf(d) + '</div><div class="acts">' + acts + '</div>' +
+    '<div class="meta">' + metaOf(d) + '</div>' +
+    (s == "stopped" ? '<div class="meta warn">موقوف من الإدارة: لا يمكن تفعيله، تواصل معها</div>' : "") +
+    '<div class="acts">' + acts + '</div>' +
     (d._pick && s != "stopped" ? dvPickBox(d) : "") + (d._open ? dvDetails(d) : "") + '</div>';
 }
+
 function dvPickBox(d) {
   var k = "'" + d.mac + "'", poor = DVM.points;
   var h = '<div class="pick"><span>' + (d._st == "active" ? "تمديد بـ (يُضاف إلى المدة المتبقية)" : "تفعيل لمدة") + ' · رصيدك ' + pts(poor) + '</span>';
@@ -619,62 +822,35 @@ function dvActivate(m, months) {
   });
 }
 
-// ---- the details of a device: its name and its M3U subscriptions ----
+// ---- the details of a device: its subscriptions and the name of the customer (both are saved at once) ----
 function dvDetails(d) {
   var k = "'" + d.mac + "'";
-  return '<div class="det"><label>سُجّل: ' + fmt(d.created) + '</label>' +
-    '<label>ملاحظة (اسم الزبون)</label><input type="text" value="' + esc(d.note) + '" oninput="dvEd(' + k + ',\'note\',this.value)">' +
-    '<label>اشتراكات M3U للزبون (تظهر له أول القائمة ويدخلها بضغطة واحدة)</label>' +
-    '<div id="dvpl-' + kid(d.mac) + '">' + dvPlBlock(d) + '</div>' +
-    '<div class="row" style="margin-top:8px"><button class="btn go" onclick="dvAddPL(' + k + ',1)">' + PLBTN + '</button><button class="btn" onclick="dvAddPL(' + k + ')">+ رابط M3U</button></div>' +
-    '<div class="foot"><span class="meta" style="margin:0">لا تستهلك النقاط</span><button class="btn pri" onclick="dvSave(' + k + ')"' + (d._busy ? " disabled" : "") + '>حفظ</button></div></div>';
+  return '<div class="det">' + subBlock("d", d) +
+    '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="dvNote(' + k + ',this.value)">' +
+    '<div class="dfoot">سُجّل ' + esc(fmt(d.created)) + ' · الاشتراكات لا تستهلك نقاطاً</div></div>';
 }
-function dvPlBlock(d) {
-  var k = "'" + d.mac + "'", h = "";
-  d.playlists.forEach(function (p, j) { h += plRow(p, k, j, "dvEdPL", "dvDelPL", plLock(p, d)); });
-  return h;
-}
-function dvEd(m, k, v) {
+function dvNote(m, v) {
   var d = dvFind(m);
   if (!d) return;
-  d[k] = v; d._dirty = true;
-}
-function dvEdPL(m, j, k, v) {
-  var d = dvFind(m);
-  if (!d || !d.playlists[j]) return;
-  d.playlists[j][k] = v; d._dirty = true;
-}
-function dvAddPL(m, srv) {
-  var d = dvFind(m);
-  if (!d) return;
-  d.playlists.push(srv ? { id: newId(), name: "", server: "", user: "", pass: "", by: DVM && DVM.id } : { id: newId(), name: "", url: "", by: DVM && DVM.id });
-  d._dirty = true;
-  $("dvpl-" + kid(m)).innerHTML = dvPlBlock(d);
-}
-function dvDelPL(m, j) {
-  var d = dvFind(m);
-  if (!d || !confirm("حذف هذا الاشتراك من الجهاز؟")) return;
-  d.playlists.splice(j, 1);
-  d._dirty = true;
-  $("dvpl-" + kid(m)).innerHTML = dvPlBlock(d);
-}
-function dvSave(m) {
-  var d = dvFind(m);
-  if (!d || d._busy) return;
-  var pl = plClean(d.playlists, d);
-  if (!pl) return;
-  d.playlists = pl;
-  d._busy = true;
-  api("/api/dist/device", "PUT", { mac: m, note: (d.note || "").trim(), playlists: pl }).then(function () {
-    d._busy = false; d._dirty = false; d._open = false;
-    dvList(); say("تم حفظ الجهاز");
-  }).catch(function (e) { d._busy = false; dvList(); fail(e); });
+  v = v.trim();
+  var was = d.note || "";
+  if (v === was.trim()) return;
+  d.note = v;
+  api("/api/dist/device", "PUT", { mac: m, note: v }).then(function () {
+    say("تم حفظ الاسم");
+    var s = document.querySelector("#dv-" + kid(m) + " .names small");
+    if (s) s.textContent = v || "بدون ملاحظة";
+  }).catch(function (e) {
+    d.note = was;
+    dvList();
+    fail(e);
+  });
 }
 
 // ---- add a device ----
-function dvAddForm() {
+function dvAddForm(pre) {
   return '<div class="card"><label>الماك (من شاشة الزبون، بالنقطتين أو بدونهما)</label>' +
-    '<input class="mono" type="text" id="dvm" placeholder="AA:BB:CC:DD:EE:FF" autocapitalize="characters" autocomplete="off">' +
+    '<input class="mono" type="text" id="dvm" placeholder="AA:BB:CC:DD:EE:FF" value="' + esc(pre || "") + '" autocapitalize="characters" autocomplete="off">' +
     '<label>المفتاح Device Key (6 أرقام من شاشة الزبون)</label>' +
     '<input class="mono" type="text" id="dvk" inputmode="numeric" maxlength="12" autocomplete="off">' +
     '<small class="hint">المفتاح مطلوب إن كان الزبون قد فتح التطبيق من قبل. لجهاز جديد لم يفتح التطبيق بعد يمكن تركه فارغاً.</small>' +
@@ -682,9 +858,9 @@ function dvAddForm() {
     '<div class="row" style="margin-top:10px"><button class="btn pri" onclick="dvAdd()">إضافة</button><button class="btn" onclick="dvToggleAdd()">إلغاء</button></div>' +
     '<small class="hint">بدل ذلك يمكن للزبون كتابة رمزك في التطبيق (الإعدادات ← رمز الموزع) فيظهر جهازه هنا تلقائياً.</small></div>';
 }
-function dvToggleAdd() {
-  DVADD = !DVADD;
-  $("dvadd").innerHTML = DVADD ? dvAddForm() : "";
+function dvToggleAdd(pre, force) {
+  DVADD = force ? true : !DVADD;
+  $("dvadd").innerHTML = DVADD ? dvAddForm(pre) : "";
   if (DVADD) $("dvm").focus();
 }
 function dvAdd() {
