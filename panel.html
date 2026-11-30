@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HALEB-TV</title>
+<script>
+// the panel has one address: any other (an old one) sends people to it; "?stay" keeps the old one, for an emergency
+(function () {
+  var h = location.hostname;
+  if (h !== "panel.halepsat.org" && h !== "localhost" && h !== "127.0.0.1" && h !== "" && location.search.indexOf("stay") < 0) location.replace("https://panel.halepsat.org/");
+})();
+</script>
 <link rel="stylesheet" href="panel.css?v=15">
 </head>
 <body>
