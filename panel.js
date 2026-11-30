@@ -7,9 +7,36 @@ var ROLE = localStorage.getItem("role") == "dist" ? "dist" : "admin";
 var DK = localStorage.getItem("dk") || "";
 var DU = localStorage.getItem("du") || "";
 var LR = ROLE;
-var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 1;
-var TABS = ["الأجهزة", "الاشتراكات", "الموزعون", "الموقع", "الإعدادات"];
-var TAB_DEV = 1, TAB_SUB = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5;
+var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 6;
+// The sections of the side menu, in the order that they are shown: [id, name, icon]. The page that is open is T.
+// (The numbers 1 to 5 are the ones that the tabs always had; dist.js and site.js refer to them.)
+var TAB_DEV = 1, TAB_SUB = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_HOME = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9;
+var NAV = [
+  [TAB_HOME, "الصفحة الرئيسية", "home"],
+  [TAB_DEV, "الأجهزة", "tv"],
+  [TAB_SUB, "الاشتراكات", "list"],
+  [TAB_DIST, "الموزعون", "users"],
+  [TAB_SRV, "السيرفرات", "server"],
+  [TAB_MSG, "رسالة للمستخدمين", "chat"],
+  [TAB_UPD, "تحديث التطبيق", "upd"],
+  [TAB_SITE, "الموقع", "globe"],
+  [TAB_SET, "الإعدادات", "sliders"]
+];
+// the icons (one line each, drawn with a stroke like the ones of the login page)
+var IC = {
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+  list: '<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
+  server: '<rect x="3" y="4" width="18" height="6.5" rx="2"/><rect x="3" y="13.5" width="18" height="6.5" rx="2"/><path d="M7 7.25h.01M7 16.75h.01"/>',
+  chat: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
+  upd: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5V8M8.5 11.5 12 8l3.5 3.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
+};
+function ic(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>'; }
 var HN = ["الهوست الأساسي", "البديل الثاني", "البديل الثالث", "البديل الرابع", "البديل الخامس"];
 
 function $(id) { return document.getElementById(id); }
@@ -56,7 +83,17 @@ function shell() {
     '<div id="lmsg" class="lg-err"></div>' +
     '<button class="lg-go" id="lgo" onclick="login()">تسجيل الدخول <span>←</span></button>' +
     '<div class="lg-foot">إدارة خاصة · HALEB TV</div></div></div>' +
-    '<div id="main" style="display:none"><div class="tabs" id="tabs"></div><div id="view"></div></div></div>' +
+    // the seller's page: a bar at the top (the menu button and the name of the page) and the side menu; a distributor sees neither
+    '<div id="main" style="display:none">' +
+    '<header class="top" id="top"><button type="button" class="menub" id="menub" onclick="navOpen(true)" aria-label="القائمة" aria-expanded="false" aria-controls="drawer">' + ic("menu") + '</button>' +
+    '<div class="ttl" id="ttl"></div><span class="lg-logo" role="img" aria-label="حلب سات"></span></header>' +
+    '<aside class="drawer" id="drawer" aria-label="القائمة">' +
+    '<div class="dr-brand"><span class="lg-logo" role="img" aria-label="حلب سات"></span><div><div class="dr-name"><span>HALEB</span> TV</div><div class="dr-sub">لوحة إدارة حلب سات</div></div></div>' +
+    '<div class="dr-acc"><span class="dr-ava">ح</span><div><b>حلب سات</b><small>الحساب الأساسي</small></div></div>' +
+    '<nav class="nav" id="tabs"></nav>' +
+    '<button type="button" class="nv out" onclick="logout()">' + ic("out") + '<span>تسجيل الخروج</span></button></aside>' +
+    '<div class="scrim" id="scrim" onclick="navOpen(false)"></div>' +
+    '<div id="view"></div></div></div>' +
     '<div id="bulk" class="bulk"></div><div id="msg" class="msg"></div>';
   $("pw").addEventListener("keydown", function (e) { if (e.key == "Enter") login(); });
   $("pu").addEventListener("keydown", function (e) { if (e.key == "Enter") $("pw").focus(); });
@@ -89,13 +126,41 @@ function lgBusy(b) {
   g.disabled = b;
   g.innerHTML = b ? '<i class="lg-spin"></i> جارٍ الدخول' : 'تسجيل الدخول <span>←</span>';
 }
+// the side menu, and the name of the page that is open at the top
 function tabs() {
-  $("tabs").innerHTML = TABS.map(function (n, i) {
-    return '<button class="' + (T == i + 1 ? "on" : "") + '" onclick="go(' + (i + 1) + ')">' + n + '</button>';
+  $("tabs").innerHTML = NAV.map(function (n) {
+    var on = T == n[0];
+    if (on) $("ttl").textContent = n[1];
+    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span></button>';
   }).join("");
 }
-function go(n) { T = n; tabs(); draw(); bulkBar(); }
-function draw() { if (T == TAB_DEV) rD(); else if (T == TAB_SUB) rSub(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite(); else rC(); }
+function go(n) { T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0); }
+function draw() {
+  if (T == TAB_HOME) rHome(); else if (T == TAB_DEV) rD(); else if (T == TAB_SUB) rSub(); else if (T == TAB_DIST) rDist();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_SITE) rSite(); else rSet();
+}
+// the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
+// instead of leaving the panel.
+var NAVO = false, NAVH = false;
+function navOpen(b) {
+  b = !!b;
+  if (b == NAVO) return;
+  NAVO = b;
+  $("drawer").classList.toggle("open", b);
+  $("scrim").classList.toggle("on", b);
+  $("menub").setAttribute("aria-expanded", b ? "true" : "false");
+  document.body.classList.toggle("navopen", b);
+  if (b) {
+    try { history.pushState({ nav: 1 }, ""); NAVH = true; } catch (e) { NAVH = false; }
+    var on = $("tabs").querySelector(".on");
+    if (on) setTimeout(function () { if (NAVO) on.focus({ preventScroll: true }); }, 60);
+  } else {
+    if (NAVH) { NAVH = false; try { history.back(); } catch (e) {} }
+    $("menub").focus({ preventScroll: true });
+  }
+}
+window.addEventListener("popstate", function () { if (NAVO) { NAVH = false; navOpen(false); } });
+document.addEventListener("keydown", function (e) { if (e.key == "Escape" && NAVO) navOpen(false); });
 function logout() {
   localStorage.removeItem("pw");
   localStorage.removeItem("dk");
@@ -142,12 +207,14 @@ function loadAll() {
     } catch (e) { MSG = C.message || ""; }
     $("login").style.display = "none";
     $("main").style.display = "block";
+    document.body.classList.add("adm");
     tabs();
     draw();
   }).catch(function (e) {
     if (e && e.message === "401") localStorage.removeItem("pw");
     $("login").style.display = "block";
     $("main").style.display = "none";
+    document.body.classList.remove("adm");
     $("lmsg").textContent = e && e.message === "401" ? "كلمة المرور غير صحيحة" : "تعذّر الاتصال بالخادم";
     lgBusy(false);
   });
@@ -187,6 +254,8 @@ function listS() {
     h += cardS(s, i);
   });
   $("slist").innerHTML = h || '<div class="card">لا توجد سيرفرات</div>';
+  var c0 = $("scnt0");
+  if (c0) c0.textContent = S.length + " سيرفر";
 }
 function addS() {
   S.push({ id: String(Date.now()), nameAr: "", nameEn: "", logoUrl: "", url: "", visible: true, hosts: ["", "", ""], open: true });
@@ -245,7 +314,14 @@ function stOf(d) {
   if (e > Date.now()) return "active";
   return Math.abs(e - Date.parse(d.created)) < 60000 ? "waiting" : "expired";
 }
-function isNew(d) { return Date.now() - Date.parse(d.created) < 2 * DAY; }
+// «جديد»: سجّله التطبيق في آخر يومين ولم يفعّله أحد بعد، لا البائع ولا موزع. الجهاز الذي يُفعَّل (من البائع أو بنقاط
+// موزع) تصير مدته أطول مما تعطيه التجربة المجانية وحدها: التجربة أيام قليلة والتفعيل شهر فأكثر. فالحكم بالمدة المسجلة
+// على الجهاز نفسه لا بحالة في هذه الصفحة، وهي واحدة عند البائع وعند كل موزع، فيختفي «جديد» عنه عند الجميع.
+var TRIAL_MAX = 14 * DAY;
+function isNew(d) {
+  if (Date.now() - Date.parse(d.created) >= 2 * DAY) return false;
+  return !(Date.parse(d.expiry) - Date.parse(d.created) > TRIAL_MAX);
+}
 function prep(d) {
   d.active = d.active !== false;
   d.key = d.key || "";
@@ -422,7 +498,7 @@ function listD() {
   bulkBar();
 }
 // the list that is on the screen, drawn again (the devices, or the subscriptions)
-function viewRedraw() { if (T == TAB_SUB) subTabDraw(); else if (T == TAB_DEV) listD(); }
+function viewRedraw() { if (T == TAB_SUB) subTabDraw(); else if (T == TAB_DEV) listD(); else if (T == TAB_HOME) rHome(); }
 
 function reloadD(quiet) {
   var b = $("dref");
@@ -439,7 +515,7 @@ function reloadD(quiet) {
 }
 // coming back to the page after a while (from WhatsApp, say): the list is brought up to date by itself
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && PW && (T == TAB_DEV || T == TAB_SUB) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+  if (!document.hidden && PW && (T == TAB_DEV || T == TAB_SUB || T == TAB_HOME) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 });
 
 // what is sent for a device: the note and "active" always, the date or the owner only when that is what changed (so that
@@ -594,7 +670,7 @@ function bulkBar() {
   var n = 0, k, e = $("bulk");
   for (k in SEL) n++;
   var on = T == TAB_DEV && SELMODE && n > 0;
-  document.body.className = on ? "hasbulk" : "";
+  document.body.classList.toggle("hasbulk", on);
   e.style.display = on ? "flex" : "none";
   e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
     '<button class="btn go" onclick="bulk(\'start\')"' + (BUSY ? " disabled" : "") + '>تفعيل +30 يوم</button>' +
@@ -717,28 +793,66 @@ function linkRow(label, url) {
   return '<label>' + label + '</label><div class="row" style="flex-wrap:nowrap"><input class="mono" type="text" readonly value="' + esc(url) + '" onfocus="this.select()" style="flex:1;min-width:0">' +
     '<button class="btn" onclick="copyText(\'' + url + '\')">نسخ</button></div>';
 }
-// the packages are in the settings: they are changed rarely
-var SRVOPEN = false;
-function srvBox() {
-  var e = $("srvbox");
-  if (!e) return;
-  e.innerHTML = '<div class="row" style="justify-content:space-between"><b>السيرفرات (' + S.length + ')</b>' +
-    '<button class="btn sm" onclick="SRVOPEN=!SRVOPEN;srvBox()">' + (SRVOPEN ? "إخفاء ⌃" : "تعديل ⌄") + '</button></div>';
-  $("srvbody").innerHTML = SRVOPEN ? '<div class="bar"><input type="text" id="sq" placeholder="ابحث عن سيرفر..." value="' + esc(Q) + '" oninput="Q=this.value;listS()">' +
-    '<button class="btn sm" onclick="addS()">+</button><button class="btn pri sm" onclick="saveS()">حفظ</button></div><div id="slist"></div>' : "";
-  if (SRVOPEN) listS();
+// ---- what was one page of settings is now four pages of the menu ---------------------------------------------------
+// The servers (the packages that the app shows).
+function rSrv() {
+  $("view").innerHTML = '<div class="bar"><input type="text" id="sq" placeholder="ابحث عن سيرفر..." value="' + esc(Q) + '" oninput="Q=this.value;listS()">' +
+    '<button class="btn sm" onclick="addS()">+</button><button class="btn pri sm" onclick="saveS()">حفظ</button></div>' +
+    '<div class="selrow"><span id="scnt0"></span></div><div id="slist"></div>';
+  listS();
 }
-function rC() {
-  $("view").innerHTML = '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>' +
-    '<div class="card" id="srvbox"></div><div id="srvbody"></div>' +
-    '<div class="card">' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
-    '<label>رسالة لكل المستخدمين</label><input type="text" value="' + esc(MSG) + '" oninput="MSG=this.value">' +
+// The message that every user of the app receives.
+function rMsg() {
+  $("view").innerHTML = '<div class="card"><small class="hint">تصل هذه الرسالة إلى كل من يستعمل التطبيق.</small>' +
+    '<label>نص الرسالة</label><input type="text" value="' + esc(MSG) + '" oninput="MSG=this.value">' +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الرسالة</button></div></div>';
+}
+// The version of the app and the address that it is updated from.
+function rUpd() {
+  $("view").innerHTML = '<div class="card"><small class="hint">إن كان هذا الإصدار أعلى من إصدار التطبيق عند المستخدم عرض له التطبيق التحديث من الرابط أدناه.</small>' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ</button></div></div>';
+}
+// The rest: the trial, the speed test, the WhatsApp number.
+function rSet() {
+  $("view").innerHTML = '<div class="card">' +
     fc("trialDays", "أيام التجربة للجهاز الجديد", "number", "0 = بلا تجربة: الجهاز الجديد يظهر في «الأجهزة» بحالة «بانتظار التفعيل» ولا يعمل حتى تفعّله أنت.") +
     fc("speedTestUrl", "رابط ملف اختبار السرعة (اختياري)", "text") +
     (C.contactPhone !== undefined ? fc("contactPhone", "رقم واتساب الإدارة (يفتحه رمز QR في التطبيق)", "text",
       "بالصيغة الدولية بدون + ولا صفر في أولها، مثل 905374566687. الزبون الذي ليس له موزع يتواصل مع هذا الرقم، وزبائن كل موزع يتواصلون مع رقم موزعهم.") : "") +
-    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الإعدادات</button><button class="btn" onclick="logout()">خروج</button></div></div>';
-  srvBox();
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الإعدادات</button></div></div>';
+}
+
+// ---- the home page: the numbers at a glance, and the ways to the rest -----------------------------------------------
+// a tile opens the devices with its filter on
+function homeDev(f) { DQ = ""; DF = f; DDF = ""; DSHOW = 50; go(TAB_DEV); }
+function homeAdd() { DQ = ""; ADD = true; go(TAB_DEV); setTimeout(function () { var e = $("nm"); if (e) e.focus(); }, 0); }
+function homeTile(cls, n, label, on) { return '<button type="button" class="hm-t ' + cls + '" onclick="' + on + '"><b>' + n + '</b><span>' + label + '</span></button>'; }
+function rHome() {
+  var c = countsOf(D), seg = "", tiles, i, st = [["active", "ok"], ["expired", "bad"], ["stopped", "off"], ["waiting", "wait"]];
+  for (i = 0; i < st.length; i++) if (c[st[i][0]]) seg += '<i class="s-' + st[i][1] + '" style="flex:' + c[st[i][0]] + '"></i>';
+  tiles = homeTile("ok", c.active, "فعّال", "homeDev('active')") + homeTile("bad", c.expired, "منتهٍ", "homeDev('expired')") +
+    homeTile("off", c.stopped, "موقوف", "homeDev('stopped')") + homeTile("wait" + (c.waiting ? " hot" : ""), c.waiting, "بانتظار التفعيل", "homeDev('waiting')") +
+    homeTile("", c["new"], "جديد (آخر يومين)", "homeDev('new')") + homeTile("", c.subs, "لها اشتراك", "homeDev('subs')");
+  $("view").innerHTML = '<div class="hm-hero"><div class="hm-h1"><span>الأجهزة</span><b>' + c.all + '</b></div>' +
+    '<div class="hm-bar" aria-hidden="true">' + (seg || "<i></i>") + '</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="homeAdd()">+ إضافة جهاز</button><button class="btn" onclick="homeDev(\'all\')">عرض الكل</button></div></div>' +
+    '<div class="hm-grid">' + tiles + '</div>' +
+    (DSOK ? '<div class="hm-grid one">' + homeTile("", DSL.length, "الموزعون", "go(TAB_DIST)") + '</div>' : "") +
+    '<div id="hsite"></div>' +
+    '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>';
+  homeSite();
+  sStatsRefresh();
+}
+// what the site did today (the counts of the tab «الموقع»; nothing is shown when this Worker has no such counts)
+function homeSite() {
+  var e = $("hsite");
+  if (!e) return;
+  if (!SST) { e.innerHTML = SSTF ? "" : '<div class="card"><b>الموقع</b><div class="hint">جارٍ تحميل الإحصاء...</div></div>'; return; }
+  var x = sSeries(), n = SST.days.length, tot = [], i;
+  for (i = 0; i < n; i++) tot.push(0);
+  Object.keys(x.per).forEach(function (k) { x.per[k].forEach(function (v, j) { tot[j] += v; }); });
+  e.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><b>الموقع</b><button class="btn sm" onclick="go(TAB_SITE)">فتح</button></div>' +
+    '<div class="stat4 c3"><div><b>' + tot[n - 1] + '</b>تحميلات اليوم</div><div><b>' + sum(tot, n - 7) + '</b>آخر 7 أيام</div><div><b>' + x.views[n - 1] + '</b>زيارات اليوم</div></div></div>';
 }
 function saveC() {
   // "matches" stays in the stored message as an empty list: old app versions read that key
