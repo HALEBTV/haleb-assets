@@ -8,8 +8,8 @@ var DK = localStorage.getItem("dk") || "";
 var DU = localStorage.getItem("du") || "";
 var LR = ROLE;
 var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 1;
-var TABS = ["الأجهزة", "الاشتراكات", "الموزعون", "الإعدادات"];
-var TAB_DEV = 1, TAB_SUB = 2, TAB_DIST = 3, TAB_SET = 4;
+var TABS = ["الأجهزة", "الاشتراكات", "الموزعون", "الموقع", "الإعدادات"];
+var TAB_DEV = 1, TAB_SUB = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5;
 var HN = ["الهوست الأساسي", "البديل الثاني", "البديل الثالث", "البديل الرابع", "البديل الخامس"];
 
 function $(id) { return document.getElementById(id); }
@@ -95,7 +95,7 @@ function tabs() {
   }).join("");
 }
 function go(n) { T = n; tabs(); draw(); bulkBar(); }
-function draw() { if (T == TAB_DEV) rD(); else if (T == TAB_SUB) rSub(); else if (T == TAB_DIST) rDist(); else rC(); }
+function draw() { if (T == TAB_DEV) rD(); else if (T == TAB_SUB) rSub(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite(); else rC(); }
 function logout() {
   localStorage.removeItem("pw");
   localStorage.removeItem("dk");
