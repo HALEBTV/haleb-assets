@@ -1,6 +1,7 @@
 // The tab «الموقع» of the panel: the site that customers open to download the apps (halepsat.org).
 // What is written here is kept in the Worker as ONE content and saved with one button: the apps (name, link, Downloader
-// code, logo, order, hidden), the texts, the WhatsApp numbers, and the counts of the page and the downloads.
+// code, logo, order, hidden), the banner at the top of the page (a picture, a text, or both), the texts, the WhatsApp
+// numbers, and the counts of the page and the downloads.
 // Loaded before panel.js (it uses $, esc, say, api, copyText, linkRow, TAB_SITE of the panel).
 
 var SITE = null, SITEI = null, SST = null, SDIRTY = false, SSAVING = false, SOPEN = {}, SERR = "";
@@ -57,6 +58,7 @@ function rSite() {
   }
   var h = SITEI.hosts || {};
   var s = SITE.settings;
+  sBannerFix();
   $("view").innerHTML =
     '<div class="card"><b>موقع الزبائن</b>' +
     '<div class="hint">الصفحة التي يفتحها الزبون لتحميل التطبيقات. ما تكتبه هنا يظهر فيها بعد الحفظ (خلال دقيقة تقريباً).</div>' +
@@ -65,6 +67,7 @@ function rSite() {
     (h.preview && h.preview !== h.site ? linkRow("عنوان المعاينة (للتجربة)", "https://" + h.preview) : "") +
     '<div class="row" style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="https://' + esc(h.preview || h.site || "") + '/">فتح الموقع</a></div></div>' +
     '<div id="sstats"></div>' +
+    '<div class="card" id="sbanner"></div>' +
     '<div class="card"><div class="row" style="justify-content:space-between"><b id="scnt">التطبيقات</b><button class="btn sm" onclick="sAppAdd()">+ تطبيق</button></div><div id="sapps"></div></div>' +
     '<div class="card"><b>النصوص</b>' +
     sIn("brand", "اسم الشركة (العنوان الكبير)") + sIn("tagline", "الجملة تحت الاسم") +
@@ -78,6 +81,7 @@ function rSite() {
     '<div class="card" id="scontact"></div>' +
     '<div class="sitebar' + (SDIRTY ? " on" : "") + '" id="sbar"><b>تغييرات غير محفوظة</b><button class="btn pri" id="sbtn" onclick="sSave()">حفظ التغييرات</button></div>';
   sRenderStats();
+  sRenderBanner();
   sRenderApps();
   sRenderContact();
   sBar();
@@ -90,6 +94,97 @@ function sIn(k, lab) {
 function sSet(k, v) { SITE.settings[k] = v; sMark(); }
 function sAnn(k, v) { SITE.settings.announce[k] = v; sMark(); }
 function sFeat(v) { SITE.settings.features = v.split("\n"); sMark(); }
+
+// ---- the banner at the top of the page: a picture, a text, or both ----------------------------------------------------
+var BN_MAX = 250000; // letters of the picture (the Worker takes 280000 at most)
+function sBannerFix() {
+  var s = SITE.settings, b = s.banner;
+  if (!b || typeof b !== "object") b = s.banner = { on: true, image: "", w: 0, h: 0, title: "", text: "", url: "" };
+  b.on = b.on !== false;
+  b.image = typeof b.image === "string" ? b.image : "";
+  b.w = b.image ? (b.w | 0) : 0;
+  b.h = b.image ? (b.h | 0) : 0;
+  b.title = typeof b.title === "string" ? b.title : "";
+  b.text = typeof b.text === "string" ? b.text : "";
+  b.url = typeof b.url === "string" ? b.url : "";
+}
+function sBn(k, v) { SITE.settings.banner[k] = v; sMark(); }
+function sBnOn(v) { sBn("on", v); sRenderBanner(); }
+function sRenderBanner() {
+  var e = $("sbanner");
+  if (!e) return;
+  var b = SITE.settings.banner;
+  e.innerHTML = '<b>البانر (أعلى الصفحة)</b>' +
+    '<div class="hint">صورة أو كتابة أو الاثنان معاً. إذا تركتهما فارغين يظهر اسم الشركة والجملة تحتها.</div>' +
+    '<label class="sw" style="margin-top:10px"><input type="checkbox" ' + (b.on ? "checked" : "") + ' onchange="sBnOn(this.checked)"> إظهار البانر في الصفحة</label>' +
+    '<div class="bnprev' + (b.on ? "" : " dim") + '">' + (b.image ? '<img src="' + esc(b.image) + '" alt="">' : '<div class="none">لا توجد صورة: يظهر النص فقط</div>') + '</div>' +
+    (b.image ? '<div class="hint">' + (b.w && b.h ? '<span dir="ltr">' + b.w + '×' + b.h + '</span> بكسل · ' : '') + Math.round(b.image.length * 0.75 / 1024) + ' كيلوبايت تقريباً</div>' : '') +
+    '<div class="row" style="margin-top:8px"><label class="btn filebtn">' + (b.image ? "تغيير الصورة" : "اختيار صورة") + '<input type="file" accept="image/*" onchange="sBannerPic(this)"></label>' +
+    (b.image ? '<button class="btn x" onclick="sBannerNoPic()">إزالة الصورة</button>' : "") + '</div>' +
+    '<div class="hint">الأفضل صورة عرضية مثل <span dir="ltr">1100×600</span>. تُصغَّر تلقائياً لتبقى الصفحة خفيفة.</div>' +
+    '<label>العنوان (اختياري)</label><input type="text" maxlength="80" value="' + esc(b.title) + '" oninput="sBn(\'title\',this.value)">' +
+    '<label>النص تحت العنوان (اختياري)</label><textarea rows="3" maxlength="300" oninput="sBn(\'text\',this.value)">' + esc(b.text) + '</textarea>' +
+    '<label>رابط عند الضغط على البانر (اختياري)</label><input class="mono" type="text" placeholder="https://..." value="' + esc(b.url) + '" oninput="sBn(\'url\',this.value)">';
+}
+function sBannerNoPic() {
+  var b = SITE.settings.banner;
+  b.image = ""; b.w = 0; b.h = 0;
+  sMark(); sRenderBanner();
+}
+// the picture is made smaller here (1100 px at most, wide or high) so that the page stays light: WebP, then a lower
+// quality, then a smaller picture, until it is under BN_MAX letters (null when it cannot be made light enough)
+function sBannerEncode(img) {
+  var w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  var k = Math.min(1, 1100 / w0, 1100 / h0);
+  var w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  var qs = [0.85, 0.75, 0.65, 0.55, 0.45], webp = true, i, u, c, g;
+  for (var step = 0; step < 8 && w >= 300; step++) {
+    c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    g = c.getContext("2d");
+    g.drawImage(img, 0, 0, w, h);
+    if (webp) {
+      for (i = 0; i < qs.length; i++) {
+        u = c.toDataURL("image/webp", qs[i]);
+        if (u.indexOf("data:image/webp") !== 0) { webp = false; break; }
+        if (u.length <= BN_MAX) return { uri: u, w: w, h: h };
+      }
+    }
+    if (!webp) { // a browser that cannot write WebP: JPEG, with the colour of the page behind what is clear
+      g.globalCompositeOperation = "destination-over";
+      g.fillStyle = "#0B1220";
+      g.fillRect(0, 0, w, h);
+      for (i = 0; i < qs.length; i++) {
+        u = c.toDataURL("image/jpeg", qs[i]);
+        if (u.length <= BN_MAX) return { uri: u, w: w, h: h };
+      }
+    }
+    w = Math.round(w * 0.85); h = Math.round(h * 0.85);
+  }
+  return null;
+}
+function sBannerPic(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type)) { say("اختر ملف صورة"); inp.value = ""; return; }
+  var fr = new FileReader();
+  fr.onload = function () {
+    var img = new Image();
+    img.onload = function () {
+      inp.value = "";
+      if (!(img.naturalWidth || img.width) || !(img.naturalHeight || img.height)) { say("تعذّر قراءة الصورة"); return; }
+      var u = sBannerEncode(img);
+      if (!u) { say("الصورة معقّدة جداً، اختر صورة أبسط"); return; }
+      var b = SITE.settings.banner;
+      b.image = u.uri; b.w = u.w; b.h = u.h;
+      sMark(); sRenderBanner();
+    };
+    img.onerror = function () { inp.value = ""; say("تعذّر قراءة الصورة"); };
+    img.src = fr.result;
+  };
+  fr.onerror = function () { inp.value = ""; say("تعذّر قراءة الصورة"); };
+  fr.readAsDataURL(f);
+}
 
 // ---- the contact: WhatsApp numbers, Telegram, Facebook --------------------------------------------------------------
 function sRenderContact() {
@@ -145,7 +240,7 @@ function sAppCard(a, i) {
       '<label>الرابط الثابت (لا يتغير ولو غيّرت رابط التحميل، وكل ضغطة عليه تُحسب)</label>' +
       '<div class="row" style="flex-wrap:nowrap"><input class="mono" type="text" readonly value="' + esc(sGet(a)) + '" onfocus="this.select()" style="flex:1;min-width:0"><button class="btn" onclick="copyText(\'' + esc(sGet(a)) + '\')">نسخ</button></div>' +
       (a._new ? "" : '<small class="hint">يبقى كما هو بعد الحفظ حتى لا تنكسر الروابط التي أرسلتها للزبائن.</small>') +
-      '<label class="sw" style="margin-top:10px"><input type="radio" name="smain" ' + (main ? "checked" : "") + ' onchange="sMain(' + i + ')"> التطبيق الرئيسي: يظهر كبيراً أعلى الصفحة (الإصدار والحجم والبصمة تظهر معه فقط إذا كان رابطه ملف HALEB-TV)</label>' +
+      '<label class="sw" style="margin-top:10px"><input type="radio" name="smain" ' + (main ? "checked" : "") + ' onchange="sMain(' + i + ')"> التطبيق الرئيسي: شعاره هو أيقونة الصفحة وصورة الرابط عند مشاركته</label>' +
       '<label class="sw" style="margin-top:8px"><input type="checkbox" ' + (off ? "" : "checked") + ' onchange="sApp(' + i + ',\'visible\',this.checked);sRenderApps()"> ظاهر في الموقع</label>' +
       (c ? '<div class="foot"><span>الضغطات</span><span>اليوم ' + c.d1 + ' · 7 أيام ' + c.d7 + ' · الكل ' + c.all + '</span></div>' : "") +
       '<div class="row" style="margin-top:12px"><button class="btn x" onclick="sAppDel(' + i + ')">حذف التطبيق</button></div></div>';
@@ -280,14 +375,15 @@ function sRenderStats() {
 var SERRS = {
   "bad phone": function (e) { return "رقم واتساب غير صحيح" + (typeof e.at === "number" ? " (الرقم " + (e.at + 1) + ")" : "") + ": اكتبه بالصيغة الدولية بدون + ولا صفر، مثل 905374566687"; },
   "bad url": function (e) {
-    var w = typeof e.at === "number" ? "رابط التطبيق رقم " + (e.at + 1) : e.at === "tg" ? "رابط تيليغرام" : e.at === "fb" ? "رابط فيسبوك" : e.at === "announce" ? "رابط الإعلان" : "الرابط";
+    var w = typeof e.at === "number" ? "رابط التطبيق رقم " + (e.at + 1) : e.at === "tg" ? "رابط تيليغرام" : e.at === "fb" ? "رابط فيسبوك" : e.at === "announce" ? "رابط الإعلان" : e.at === "banner" ? "رابط البانر" : "الرابط";
     return w + " غير صحيح: يجب أن يبدأ بـ http:// أو https://";
   },
   "no name": function (e) { return "اسم التطبيق رقم " + (e.at + 1) + " فارغ"; },
   "bad slug": function (e) { return "الرابط الثابت للتطبيق رقم " + (e.at + 1) + " غير صالح"; },
   "dup slug": function (e) { return "رابطان ثابتان متشابهان (التطبيق رقم " + (e.at + 1) + ")"; },
   "bad logo": function (e) { return "شعار التطبيق رقم " + (e.at + 1) + " غير صالح، اختر صورة أخرى"; },
-  "too big": function () { return "المحتوى كبير جداً، صغّر الشعارات أو احذف ما لا تحتاجه"; },
+  "bad banner": function () { return "صورة البانر غير صالحة، اختر صورة أخرى"; },
+  "too big": function () { return "المحتوى كبير جداً، صغّر صورة البانر أو الشعارات أو احذف ما لا تحتاجه"; },
   "too many": function () { return "عدد التطبيقات أكبر من المسموح"; }
 };
 function sSave() {

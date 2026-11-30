@@ -166,6 +166,10 @@ textarea{width:100%;padding:10px;border:1px solid #c9d4ec;border-radius:12px;bac
 .slogo{border-radius:12px;background:#0b1220;color:#e8b04b}
 .slogo.big{width:56px;height:56px}
 .sform{margin-top:6px}
+.bnprev{margin-top:10px;border:1px solid #cdd8f0;border-radius:14px;overflow:hidden;background:#0b1220}
+.bnprev.dim{opacity:.45}
+.bnprev img{display:block;width:100%;height:auto}
+.bnprev .none{padding:22px 12px;text-align:center;color:#a8b2c5;font-size:13px}
 .filebtn{position:relative;overflow:hidden;display:inline-block;margin:0;font-size:15px;color:#1b2440}
 .filebtn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .sitebar{display:none;position:sticky;bottom:0;z-index:6;align-items:center;gap:10px;margin:0 -12px -12px;padding:10px 14px;background:#fff;border-top:1px solid #cdd8f0;box-shadow:0 -6px 18px rgba(27,36,64,.14)}
