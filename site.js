@@ -4,7 +4,7 @@
 // numbers, and the counts of the page and the downloads.
 // Loaded before panel.js (it uses $, esc, say, api, copyText, linkRow, TAB_SITE of the panel).
 
-var SITE = null, SITEI = null, SST = null, SSTF = false, SDIRTY = false, SSAVING = false, SOPEN = {}, SERR = "";
+var SITE = null, SITEI = null, SST = null, SDIRTY = false, SSAVING = false, SOPEN = {}, SERR = "";
 
 function sMark() {
   if (!SDIRTY) { SDIRTY = true; sBar(); }
@@ -25,11 +25,9 @@ var STT = 0; // when the counts were read
 function sStatsRefresh(force) {
   if (!force && Date.now() - STT < 20000) return;
   STT = Date.now();
-  // (the home page shows a part of these counts; SSTF: they could not be read, so that it shows nothing)
   api("/api/admin/site/stats?days=30").then(function (r) {
-    if (r && r.ok) { SST = r; SSTF = false; if (T == TAB_SITE) sRenderStats(); else if (T == TAB_HOME) homeSite(); }
-    else { SSTF = true; if (T == TAB_HOME) homeSite(); }
-  }, function () { SSTF = true; if (T == TAB_HOME) homeSite(); });
+    if (r && r.ok) { SST = r; if (T == TAB_SITE) sRenderStats(); }
+  }, function () { /* the counts stay as they were */ });
 }
 
 function siteLoad() {
@@ -54,14 +52,14 @@ function siteLoad() {
 // ---- the page of the tab --------------------------------------------------------------------------------------------
 function rSite() {
   if (!SITE) {
-    $("view").innerHTML = '<div class="card">' + (SERR ? esc(SERR) + '<div class="row" style="margin-top:10px"><button class="btn" onclick="SERR=\'\';rSite()">إعادة المحاولة</button></div>' : "جارٍ التحميل...") + '</div>';
+    $("view").innerHTML = backBtn() + '<div class="card">' + (SERR ? esc(SERR) + '<div class="row" style="margin-top:10px"><button class="btn" onclick="SERR=\'\';rSite()">إعادة المحاولة</button></div>' : "جارٍ التحميل...") + '</div>';
     if (!SERR) siteLoad();
     return;
   }
   var h = SITEI.hosts || {};
   var s = SITE.settings;
   sBannerFix();
-  $("view").innerHTML =
+  $("view").innerHTML = backBtn() +
     '<div class="card"><b>موقع الزبائن</b>' +
     '<div class="hint">الصفحة التي يفتحها الزبون لتحميل التطبيقات. ما تكتبه هنا يظهر فيها بعد الحفظ (خلال دقيقة تقريباً).</div>' +
     (SITEI.seed ? '<div class="swarn">هذا هو المحتوى الأولي للموقع. عدّل ما تريد ثم اضغط «حفظ التغييرات» ليصبح محتواك.</div>' : "") +

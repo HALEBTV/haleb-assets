@@ -212,27 +212,21 @@ body.navopen{overflow:hidden}
 .nv:focus-visible,.menub:focus-visible{outline:2px solid #ff6b74;outline-offset:2px}
 .nv.out{flex:none;margin-top:14px;justify-content:center;border-color:rgba(255,107,116,.4);background:transparent;color:#ff8c94}
 .nv.out svg{color:#ff8c94}
-.hm-hero{background:#fff;border:1px solid #cdd8f0;border-radius:22px;padding:16px;margin-bottom:12px}
-.hm-h1{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.hm-h1 span{font-size:15px;color:#5b6a8f}
-.hm-h1 b{font-size:44px;line-height:1;color:#1b2440;font-variant-numeric:tabular-nums}
-.hm-bar{display:flex;gap:3px;height:10px;margin-top:12px;border-radius:6px;overflow:hidden;background:#e4ecfa}
-.hm-bar i{display:block;min-width:6px}
-.hm-bar .s-ok{background:#1f8f4a}
-.hm-bar .s-bad{background:#d27a7a}
-.hm-bar .s-off{background:#c4121c}
-.hm-bar .s-wait{background:#e0a92a}
-.hm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.hm-grid.one{grid-template-columns:1fr}
-.hm-t{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:14px;border:1px solid #cdd8f0;border-radius:20px;background:#fff;color:#1b2440;text-align:start;font-family:inherit}
-.hm-t b{font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums}
-.hm-t span{font-size:13px;color:#5b6a8f}
-.hm-t.ok b{color:#1f8f4a}
-.hm-t.bad b{color:#a33232}
-.hm-t.off b{color:#c4121c}
-.hm-t.wait b{color:#a35a00}
-.hm-t.hot{border-color:#e0a92a;box-shadow:0 0 0 2px rgba(224,169,42,.25)}
 .stat4.c3{grid-template-columns:repeat(3,1fr)}
+.hub{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.hubrow{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:12px 16px;border:1px solid #cdd8f0;border-radius:20px;background:#fff;color:#1b2440;font:inherit;text-align:start}
+.hubrow svg{flex:none;color:#c4121c}
+.hubrow span{flex:1;min-width:0}
+.hubrow b{display:block;font-size:16px}
+.hubrow small{display:block;margin-top:2px;color:#5b6a8f;font-size:13px}
+.hubrow i{flex:none;font-style:normal;font-size:26px;line-height:1;color:#8a97b8}
+.back{display:inline-flex;align-items:center;margin:0 0 8px;padding:8px 6px;border:0;background:none;color:#5b6a8f;font:inherit;font-size:14px}
+.tap{display:flex;align-items:center;gap:8px;flex:1;min-width:0;cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
+.chev{flex:none;width:20px;font-style:normal;text-align:center;color:#8a97b8}
+.hubrow:focus-visible,.back:focus-visible,.tap:focus-visible{outline:2px solid #c4121c;outline-offset:2px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.card.soff{opacity:.65}
+.card.srv .tg{flex:none;font-size:13px}
 @media (prefers-reduced-motion:reduce){.drawer,.drawer.open,.scrim,.scrim.on{transition:none}}
 /* a wide screen: the menu stays open at the side */
 @media (min-width:900px){
@@ -243,3 +237,10 @@ body.navopen{overflow:hidden}
   body.adm #view{grid-column:2;grid-row:2;min-width:0}
   body.adm .menub,body.adm .scrim,body.adm .top .lg-logo{display:none}
 }
+/* the devices of a distributor (in his details), and the box that asks before a device is deleted */
+.dsdevs{margin:8px 0 4px}
+.dsdevs>b{display:block;margin:2px 4px 8px;font-size:14px}
+.dsdevs .card.dev{background:#fff;border-color:#d3dcf1}
+.dsdevs .more{width:100%;margin-bottom:6px}
+.modal .warn{margin:10px 0 6px;padding:10px 12px;border-radius:14px;background:#f6e3b4;color:#6b4a00;font-size:14px;line-height:1.7}
+.modal .meta{line-height:1.8}
