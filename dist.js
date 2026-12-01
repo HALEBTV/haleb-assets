@@ -150,24 +150,24 @@ function dsDraw() {
   // the list could not be read (a Worker without the distributors, or one whose database has not been migrated yet)
   $("dsl").innerHTML = meCard() + (h || '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>');
 }
-// «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns (they are all
-// in D). The ones that he activated (isMine, in panel.js) come first, then the others (trials, new ones), the newest first in each part, drawn like
-// the devices of a distributor (the card with its buttons, its details). He has no points and no log, so the card has no buttons.
+// «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns and that he
+// activated for more than two months (isMine, in panel.js; they are all in D), the newest first, drawn like the devices of a distributor (the card
+// with its buttons, its details). He has no points and no log, so the card has no buttons. The other devices are on the other pages.
 var ME = "me";
 function meCard() {
-  var open = DSO[ME], list = D.filter(function (v) { return !v.dist; }), live = 0, h = "", n, i;
+  var open = DSO[ME], list = D.filter(isMine), live = 0, h = "", n, i;
   list.forEach(function (v) { if (v._st == "active") live++; });
   if (open) {
-    list.sort(function (a, b) { return (isMine(a) ? 0 : 1) - (isMine(b) ? 0 : 1) || t0(b.created) - t0(a.created); });
+    list.sort(function (a, b) { return t0(b.created) - t0(a.created); });
     n = Math.min(list.length, DSN[ME] || 10);
     for (i = 0; i < n; i++) h += cardD(list[i]);
-    h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' + (h || '<div class="meta">لا أجهزة لك بعد.</div>') +
+    h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' + (h || '<div class="meta">لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.</div>') +
       (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
   }
   return '<div class="card dst me" id="ds-' + ME + '"><div class="head">' +
     '<div class="logo">' + ic("mine") + '</div>' +
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="dsOpen(\'' + ME + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();dsOpen(\'' + ME + '\')}">' +
-    '<div class="names"><b>أجهزتي</b><small>غير التابعة لموزع · ما فعّلته أنت يظهر أولاً</small></div><i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div></div>' +
+    '<div class="names"><b>أجهزتي</b><small>ما فعّلته أنت لأكثر من شهرين · غير التابعة لموزع</small></div><i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div></div>' +
     '<div class="meta">' + list.length + ' جهاز (فعّال ' + live + ')</div>' + h + '</div>';
 }
 // how many of the devices of a distributor have a subscription (the devices of the seller's page are in D)

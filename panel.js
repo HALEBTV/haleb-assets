@@ -337,20 +337,31 @@ function stOf(d) {
   if (e > Date.now()) return "active";
   return Math.abs(e - Date.parse(d.created)) < 60000 ? "waiting" : "expired";
 }
-// «جديد»: سجّله التطبيق في آخر يومين ولم يفعّله أحد بعد، لا البائع ولا موزع. الجهاز الذي يُفعَّل (من البائع أو بنقاط
-// موزع) تصير مدته أطول مما تعطيه التجربة المجانية وحدها: التجربة أيام قليلة والتفعيل شهر فأكثر. فالحكم بالمدة المسجلة
-// على الجهاز نفسه لا بحالة في هذه الصفحة، وهي واحدة عند البائع وعند كل موزع، فيختفي «جديد» عنه عند الجميع.
-var TRIAL_MAX = 14 * DAY;
+// The free trial, and who activated a device. When the app registers a new device the server gives it `trialDays` whole days, counted from the
+// registration to the millisecond (expiry = created + N days, exactly: both are made from the same moment). An activation (the seller's, or a distributor's with points) changes that: it adds
+// days to what the trial has (a longer total) or sets the end from the moment of the activation (a time of the seller's own clock: never exactly a
+// whole number of days from the registration, not even for a device that he adds by hand).
+// So a device has only its trial when its total is a whole number of days that does not pass the longest trial: the one that is set now
+// (C.trialDays: the seller's page has it) or 30 days, which is the longest that has been in use. The page asks the server nothing more: it judges
+// by the dates of the device, the same for the seller and for every distributor, so that «جديد» and «أجهزة جديدة» agree everywhere.
+// (It was "more than 14 days" until the trial became 30 days: every new device then counted as activated, and none was «جديد».)
+function trialCap() { return Math.max(30, Number(C && C.trialDays) || 0); }
+function activated(d) {
+  var g = Date.parse(d.expiry) - Date.parse(d.created), n = Math.round(g / DAY);
+  if (g !== g) return false;
+  return !(n >= 0 && n <= trialCap() && g === n * DAY);
+}
+// «جديد»: the app registered it in the last two days and nobody has activated it yet, neither the seller nor a distributor.
 function isNew(d) {
   if (Date.now() - Date.parse(d.created) >= 2 * DAY) return false;
-  return !(Date.parse(d.expiry) - Date.parse(d.created) > TRIAL_MAX);
+  return !activated(d);
 }
 // «أجهزة جديدة»: what waits for the seller: a device that nobody has activated yet (it has no time at all, or only the free trial)
 function isFresh(d) { return d._st == "waiting" || (d._st != "stopped" && isNew(d)); }
-// «أجهزتي» (the first card of «الموزعون») has every device that no distributor owns; the ones that the seller activated himself come first.
-// The server does not record who activated a device, so this is a judgment, used only for the order: the device has no distributor, and
-// somebody activated it (its time is longer than the free trial gives alone: the same judgment as «جديد»).
-function isMine(d) { return !d.dist && Date.parse(d.expiry) - Date.parse(d.created) > TRIAL_MAX; }
+// «أجهزتي» (the first card of «الموزعون») has the devices that no distributor owns and that the seller activated for more than two months: the end
+// of the device is more than 60 days after the longest free trial, counted from the registration (so a trial, a month or two of activation are not
+// enough, three months and more are). The server does not record who activated a device, nor for how long: this is a judgment on its dates.
+function isMine(d) { return !d.dist && Date.parse(d.expiry) - Date.parse(d.created) > (trialCap() + 60) * DAY; }
 function prep(d) {
   d.active = d.active !== false;
   d.key = d.key || "";
