@@ -453,7 +453,7 @@ function detailsOf(d) {
     '<label>انتهاء التفعيل: يُحفظ عند اختيار التاريخ</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)">' +
     (DSOK ? distPick(d) : "") +
     '<div class="dfoot">Device Key: <b class="mono">' + esc(d.key || "—") + '</b> · سُجّل ' + esc(fmt(d.created)) + ' · آخر ظهور: ' + esc(ago(d.last_seen)) + '</div>' +
-    '<div class="row" style="margin-top:8px">' + sbtn + '<button class="btn x" onclick="delD(' + k + ')">حذف الجهاز نهائياً</button></div></div>';
+    '<div class="row" style="margin-top:8px">' + sbtn + '<button class="btn" onclick="pinD(' + k + ')">إعادة تعيين رمز الباقات</button><button class="btn x" onclick="delD(' + k + ')">حذف الجهاز نهائياً</button></div></div>';
 }
 function cardD(d, extra) {
   var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts, meta = metaA(d);
@@ -683,6 +683,26 @@ function delD(m) {
     (live ? '<div class="warn">هذا الجهاز ' + (d.active === false ? "موقوف" : "مفعّل") + ' ومتبقٍ له <b>' + daysLeft(d) + ' يوم</b>. إن حذفته توقف عند الزبون فوراً.</div>' : "") +
     '<div class="meta">يُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع. إن فتح التطبيق من جديد يُسجَّل كجهاز جديد.</div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="delgo" onclick="delGo(\'' + m + '\')">نعم، احذف الجهاز</button></div>');
+}
+// The customer forgot the code of his hidden packages. The code lives in his app: the app clears it at its next question to the
+// panel (within minutes, at once when it is opened), and the customer makes a new one. What he hid stays hidden. Asks first,
+// in a box of the page. The box and the request are the same for a distributor (dvPin, in dist.js), only the address differs.
+function pinBox(m, note, go) {
+  modal('<h3 style="margin:0 0 6px">إعادة تعيين رمز الباقات؟</h3>' +
+    '<div class="meta" style="margin-top:0"><span class="mono">' + esc(m) + '</span>' + (note ? " · " + esc(note) : "") + '</div>' +
+    '<div class="meta">يُمسح الرمز من جهاز الزبون خلال دقائق من أول اتصال له بالإنترنت، ثم يضع الزبون رمزاً جديداً حين يخفي شيئاً. الباقات التي أخفاها تبقى مخفية.</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="pingo" onclick="' + go + '(\'' + m + '\')">نعم، أعد التعيين</button></div>');
+}
+function pinD(m) {
+  var d = find(m);
+  if (d) pinBox(m, d.note, "pinGo");
+}
+function pinGo(m) {
+  closeModal();
+  if (!find(m)) return;
+  api("/api/admin/pinreset", "PUT", { mac: m }).then(function () {
+    say("تم: يُمسح الرمز من جهاز الزبون خلال دقائق");
+  }).catch(fail);
 }
 function delGo(m) {
   closeModal();

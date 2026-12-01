@@ -886,7 +886,20 @@ function dvDetails(d) {
   var k = "'" + d.mac + "'";
   return '<div class="det">' + subBlock("d", d) +
     '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="dvNote(' + k + ',this.value)">' +
-    '<div class="dfoot">سُجّل ' + esc(fmt(d.created)) + ' · الاشتراكات لا تستهلك نقاطاً</div></div>';
+    '<div class="dfoot">سُجّل ' + esc(fmt(d.created)) + ' · الاشتراكات لا تستهلك نقاطاً</div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn" onclick="dvPin(' + k + ')">إعادة تعيين رمز الباقات</button></div></div>';
+}
+// the customer forgot the code of his hidden packages (see pinBox in panel.js)
+function dvPin(m) {
+  var d = dvFind(m);
+  if (d) pinBox(m, d.note, "dvPinGo");
+}
+function dvPinGo(m) {
+  closeModal();
+  if (!dvFind(m)) return;
+  api("/api/dist/pinreset", "PUT", { mac: m }).then(function () {
+    say("تم: يُمسح الرمز من جهاز الزبون خلال دقائق");
+  }).catch(fail);
 }
 function dvNote(m, v) {
   var d = dvFind(m);
