@@ -1,0 +1,817 @@
+// the API: on the same address when the panel is opened from its own address, else the Worker's
+var API = location.hostname == "panel.halepsat.org" ? "" : "https://haleb-panel.bdwa046.workers.dev";
+var PW = localStorage.getItem("pw") || "";
+// who is signed in: the seller ("admin", with the password of the panel) or a distributor ("dist", with his own key).
+// The distributors' part of the page is in dist.js, which is loaded before this file.
+var ROLE = localStorage.getItem("role") == "dist" ? "dist" : "admin";
+var DK = localStorage.getItem("dk") || "";
+var DU = localStorage.getItem("du") || "";
+var LR = ROLE;
+var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 1;
+// The menu has four entries: the devices (the page that opens first), the distributors, the site and the settings. The
+// settings are a page that leads to four more (SETP); the menu keeps «الإعدادات» lit while one of them is open. The numbers of
+// the pages are the ones that they always had (dist.js and site.js refer to them).
+var TAB_DEV = 1, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10;
+var NAV = [
+  [TAB_DEV, "الأجهزة", "tv"],
+  [TAB_DIST, "الموزعون", "users"],
+  [TAB_SITE, "الموقع", "globe"],
+  [TAB_SET, "الإعدادات", "sliders"]
+];
+// the pages that the settings lead to: [id, name, what is in it, icon]
+var SETP = [
+  [TAB_SRV, "السيرفرات", "الباقات التي يعرضها التطبيق", "server"],
+  [TAB_MSG, "رسالة للمستخدمين", "نص يصل إلى كل من يستعمل التطبيق", "chat"],
+  [TAB_UPD, "تحديث التطبيق", "رقم الإصدار ورابط التحديث", "upd"],
+  [TAB_GEN, "إعدادات عامة", "أيام التجربة، رقم واتساب الإدارة", "sliders"]
+];
+function setp(n) {
+  for (var i = 0; i < SETP.length; i++) if (SETP[i][0] == n) return SETP[i];
+  return null;
+}
+// the icons (one line each, drawn with a stroke like the ones of the login page)
+var IC = {
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  tv: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+  list: '<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
+  server: '<rect x="3" y="4" width="18" height="6.5" rx="2"/><rect x="3" y="13.5" width="18" height="6.5" rx="2"/><path d="M7 7.25h.01M7 16.75h.01"/>',
+  chat: '<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
+  upd: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5V8M8.5 11.5 12 8l3.5 3.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
+};
+function ic(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>'; }
+var HN = ["الهوست الأساسي", "البديل الثاني", "البديل الثالث", "البديل الرابع", "البديل الخامس"];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+function p2(n) { return n < 10 ? "0" + n : "" + n; }
+function say(t) { var e = $("msg"); e.textContent = t; e.style.display = "block"; clearTimeout(say.t); say.t = setTimeout(function () { e.style.display = "none"; }, 2800); }
+function fail(e) {
+  var m = e && e.message, c = e && e.code;
+  // what the Worker said ("points", "stopped", ...) has its own words (the table is in dist.js)
+  if (c && typeof ERR !== "undefined" && ERR[c]) { say(ERR[c](e)); return; }
+  say(m === "401" ? (ROLE == "dist" ? "اسم المستخدم أو كلمة المرور غير صحيحة" : "كلمة المرور غير صحيحة") : (/^\d+$/.test(m || "") ? "الخادم لم ينفّذ الطلب (" + m + ")، حاول بعد قليل" : "تعذّر الاتصال بالخادم"));
+}
+// a request to the Worker; an answer that is not "ok" is an error: the number of the answer is the message, and
+// e.status, e.code (what the Worker called the problem) and e.data (its whole answer) say the rest
+function api(p, m, b) {
+  var h = { "content-type": "application/json" };
+  if (ROLE == "dist") { h["x-dist-key"] = DK; if (DU) h["x-dist-user"] = DU; } else h["x-admin-password"] = PW;
+  return fetch(API + p, {
+    method: m || "GET",
+    headers: h,
+    body: b ? JSON.stringify(b) : undefined
+  }).then(function (r) {
+    return r.json().then(function (j) { return j; }, function () { return {}; }).then(function (j) {
+      if (!r.ok) {
+        var e = new Error(String(r.status));
+        e.status = r.status;
+        e.code = j && typeof j.error === "string" ? j.error : "";
+        e.data = j && typeof j === "object" ? j : {};
+        throw e;
+      }
+      return j;
+    });
+  });
+}
+
+function shell() {
+  $("app").innerHTML = '<div class="wrap"><h1>HALEB-TV</h1>' +
+    '<div id="login"><div class="lg-box">' +
+    '<div class="lg-brand"><span class="lg-logo" role="img" aria-label="حلب سات"></span><div class="lg-name"><span>HALEB</span> TV</div><div class="lg-sub">لوحة إدارة حلب سات</div></div>' +
+    '<div class="seg" id="seg"></div>' +
+    '<div id="pub"><label>اسم المستخدم</label><div class="lg-f"><span class="lg-i"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><input class="mono" type="text" id="pu" autocomplete="username" autocapitalize="off" spellcheck="false"></div></div>' +
+    '<label id="pwl"></label><div class="lg-f"><span class="lg-i"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><input type="password" id="pw" autocomplete="current-password">' +
+    '<button type="button" class="lg-eye" id="pweye" onclick="pwEye()" aria-label="إظهار كلمة المرور"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>' +
+    '<div id="lmsg" class="lg-err"></div>' +
+    '<button class="lg-go" id="lgo" onclick="login()">تسجيل الدخول <span>←</span></button>' +
+    '<div class="lg-foot">إدارة خاصة · HALEB TV</div></div></div>' +
+    // the seller's page: a bar at the top (the menu button and the name of the page) and the side menu; a distributor sees neither
+    '<div id="main" style="display:none">' +
+    '<header class="top" id="top"><button type="button" class="menub" id="menub" onclick="navOpen(true)" aria-label="القائمة" aria-expanded="false" aria-controls="drawer">' + ic("menu") + '</button>' +
+    '<div class="ttl" id="ttl"></div><span class="lg-logo" role="img" aria-label="حلب سات"></span></header>' +
+    '<aside class="drawer" id="drawer" aria-label="القائمة">' +
+    '<div class="dr-brand"><span class="lg-logo" role="img" aria-label="حلب سات"></span><div><div class="dr-name"><span>HALEB</span> TV</div><div class="dr-sub">لوحة إدارة حلب سات</div></div></div>' +
+    '<div class="dr-acc"><span class="dr-ava">ح</span><div><b>حلب سات</b><small>الحساب الأساسي</small></div></div>' +
+    '<nav class="nav" id="tabs"></nav>' +
+    '<button type="button" class="nv out" onclick="logout()">' + ic("out") + '<span>تسجيل الخروج</span></button></aside>' +
+    '<div class="scrim" id="scrim" onclick="navOpen(false)"></div>' +
+    '<div id="view"></div></div></div>' +
+    '<div id="bulk" class="bulk"></div><div id="msg" class="msg"></div>';
+  $("pw").addEventListener("keydown", function (e) { if (e.key == "Enter") login(); });
+  $("pu").addEventListener("keydown", function (e) { if (e.key == "Enter") $("pw").focus(); });
+  loginRole(LR);
+}
+// the login box is one for both: the seller (the password of the panel) and a distributor (his own key)
+function loginRole(r) {
+  LR = r;
+  $("seg").innerHTML = '<button class="' + (r == "admin" ? "on" : "") + '" onclick="loginRole(\'admin\')">إدارة التطبيق</button>' +
+    '<button class="' + (r == "dist" ? "on" : "") + '" onclick="loginRole(\'dist\')">الإخوة الموزعين</button>';
+  $("pwl").textContent = r == "dist" ? "كلمة المرور" : "كلمة مرور اللوحة";
+  $("pub").style.display = r == "dist" ? "block" : "none";
+  $("pw").type = "password";
+  $("pweye").classList.remove("on");
+  $("pw").className = r == "dist" ? "mono" : "";
+  $("pw").value = "";
+  $("pu").value = "";
+  $("lmsg").textContent = "";
+  lgBusy(false);
+}
+function pwEye() {
+  var e = $("pw"), show = e.type == "password";
+  e.type = show ? "text" : "password";
+  $("pweye").classList.toggle("on", show);
+}
+// the button of the login box while the panel is asked
+function lgBusy(b) {
+  var g = $("lgo");
+  if (!g) return;
+  g.disabled = b;
+  g.innerHTML = b ? '<i class="lg-spin"></i> جارٍ الدخول' : 'تسجيل الدخول <span>←</span>';
+}
+// the side menu, and the name of the page that is open at the top
+function tabs() {
+  var sp = setp(T), cur = sp ? TAB_SET : T;
+  $("tabs").innerHTML = NAV.map(function (n) {
+    var on = cur == n[0];
+    if (on) $("ttl").textContent = sp ? sp[1] : n[1];
+    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span></button>';
+  }).join("");
+}
+function go(n) { T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0); }
+function draw() {
+  if (T == TAB_DEV) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  // a page that the settings lead to has a way back
+  if (setp(T)) $("view").insertAdjacentHTML("afterbegin", '<button type="button" class="back" onclick="go(TAB_SET)">→ الإعدادات</button>');
+}
+// the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
+// instead of leaving the panel.
+var NAVO = false, NAVH = false;
+function navOpen(b) {
+  b = !!b;
+  if (b == NAVO) return;
+  NAVO = b;
+  $("drawer").classList.toggle("open", b);
+  $("scrim").classList.toggle("on", b);
+  $("menub").setAttribute("aria-expanded", b ? "true" : "false");
+  document.body.classList.toggle("navopen", b);
+  if (b) {
+    try { history.pushState({ nav: 1 }, ""); NAVH = true; } catch (e) { NAVH = false; }
+    var on = $("tabs").querySelector(".on");
+    if (on) setTimeout(function () { if (NAVO) on.focus({ preventScroll: true }); }, 60);
+  } else {
+    if (NAVH) { NAVH = false; try { history.back(); } catch (e) {} }
+    $("menub").focus({ preventScroll: true });
+  }
+}
+window.addEventListener("popstate", function () { if (NAVO) { NAVH = false; navOpen(false); } });
+document.addEventListener("keydown", function (e) { if (e.key == "Escape" && NAVO) navOpen(false); });
+function logout() {
+  localStorage.removeItem("pw");
+  localStorage.removeItem("dk");
+  localStorage.removeItem("du");
+  localStorage.removeItem("role");
+  location.reload();
+}
+
+function login() {
+  $("lmsg").textContent = "";
+  if (LR == "dist") { dvLogin(); return; }
+  if (!$("pw").value) { $("lmsg").textContent = "اكتب كلمة المرور"; return; }
+  lgBusy(true);
+  ROLE = "admin";
+  PW = $("pw").value;
+  localStorage.setItem("pw", PW);
+  localStorage.setItem("role", "admin");
+  loadAll();
+}
+function loadAll() {
+  // the distributors are a part of the panel that a Worker without them (or without its migration) does not have:
+  // when that list cannot be read, the rest of the panel works as it always did
+  var dl = api("/api/admin/distributors").then(function (l) { return l; }, function (e) {
+    if (e && e.message === "401") throw e;
+    return null;
+  });
+  Promise.all([api("/api/admin/servers"), api("/api/admin/devices"), api("/api/admin/config"), dl]).then(function (r) {
+    S = r[0].map(function (s) {
+      var h = (s.url || "").split(/[\s,;]+/).filter(Boolean);
+      while (h.length < 3) h.push("");
+      s.hosts = h;
+      return s;
+    });
+    DSL = [];
+    DSOK = r[3] != null;
+    if (r[3]) dsMerge(r[3]);
+    D = [];
+    mergeD(r[1]);
+    C = r[2];
+    MSG = "";
+    try {
+      var o = JSON.parse(C.message || "");
+      if (o && typeof o === "object") { MSG = o.m || ""; } else { MSG = C.message; }
+    } catch (e) { MSG = C.message || ""; }
+    $("login").style.display = "none";
+    $("main").style.display = "block";
+    document.body.classList.add("adm");
+    tabs();
+    draw();
+  }).catch(function (e) {
+    if (e && e.message === "401") localStorage.removeItem("pw");
+    $("login").style.display = "block";
+    $("main").style.display = "none";
+    document.body.classList.remove("adm");
+    $("lmsg").textContent = e && e.message === "401" ? "كلمة المرور غير صحيحة" : "تعذّر الاتصال بالخادم";
+    lgBusy(false);
+  });
+}
+
+// ---- the packages ------------------------------------------------------------------------------------------
+function fS(i, k, lab) {
+  return '<label>' + lab + '</label><input type="text" value="' + esc(S[i][k]) + '" oninput="S[' + i + '].' + k + '=this.value">';
+}
+function countHosts(s) { return s.hosts.filter(function (x) { return x.trim(); }).length; }
+function cnt(i) { $("cn" + i).textContent = countHosts(S[i]) + " هوست اتصال"; }
+
+function cardS(s, i) {
+  var logo = s.logoUrl ? '<img src="' + esc(s.logoUrl) + '" onerror="this.remove()">' : esc((s.nameEn || "?").charAt(0));
+  var off = s.visible === false, open = !!s.open, body = "";
+  if (open) {
+    var hosts = "";
+    s.hosts.forEach(function (h, k) {
+      hosts += '<label>' + HN[k] + '</label><input class="mono" type="text" value="' + esc(h) + '" oninput="S[' + i + '].hosts[' + k + ']=this.value;cnt(' + i + ')">';
+    });
+    body = '<div class="det">' + fS(i, "nameAr", "الاسم بالعربي") + fS(i, "nameEn", "الاسم بالإنجليزي") + fS(i, "logoUrl", "رابط الشعار (https)") + hosts +
+      '<div class="row" style="margin-top:10px">' + (s.hosts.length < 5 ? '<button class="btn" onclick="addHost(' + i + ')">+ هوست بديل</button>' : "") +
+      '<button class="btn sm" onclick="mv(' + i + ',-1)" title="أعلى">↑</button><button class="btn sm" onclick="mv(' + i + ',1)" title="أسفل">↓</button>' +
+      '<button class="btn x" onclick="del(' + i + ')">حذف السيرفر</button></div></div>';
+  }
+  return '<div class="card srv' + (off ? " soff" : "") + '"><div class="head"><div class="logo">' + logo + '</div>' +
+    '<div class="tap" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="tgl(' + i + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();tgl(' + i + ')}">' +
+    '<div class="names"><b>' + esc(s.nameEn || s.nameAr || "جديد") + '</b><small>' + (s.nameAr ? esc(s.nameAr) + ' · ' : "") + '<span id="cn' + i + '">' + countHosts(s) + ' هوست اتصال</span></small></div>' +
+    '<i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div>' +
+    '<label class="sw tg"><input type="checkbox" ' + (off ? "" : "checked") + ' onchange="S[' + i + '].visible=this.checked;listS()"> ظاهر</label></div>' + body + '</div>';
+}
+function listS() {
+  var q = Q.toLowerCase(), h = "";
+  S.forEach(function (s, i) {
+    var hay = (s.nameAr + " " + s.nameEn + " " + s.hosts.join(" ")).toLowerCase();
+    if (q && hay.indexOf(q) < 0) return;
+    h += cardS(s, i);
+  });
+  $("slist").innerHTML = h || '<div class="card">لا توجد سيرفرات</div>';
+  var c0 = $("scnt0");
+  if (c0) c0.textContent = S.length + " سيرفر";
+}
+function addS() {
+  S.push({ id: String(Date.now()), nameAr: "", nameEn: "", logoUrl: "", url: "", visible: true, hosts: ["", "", ""], open: true });
+  Q = "";
+  $("sq").value = "";
+  listS();
+  window.scrollTo(0, document.body.scrollHeight);
+}
+function addHost(i) { S[i].hosts.push(""); listS(); }
+function tgl(i) { S[i].open = !S[i].open; listS(); }
+function del(i) { if (confirm("حذف هذا السيرفر؟")) { S.splice(i, 1); listS(); } }
+function mv(i, d) {
+  var j = i + d;
+  if (j < 0 || j >= S.length) return;
+  var t = S[i]; S[i] = S[j]; S[j] = t;
+  listS();
+}
+function saveS() {
+  var out = S.map(function (s) {
+    return {
+      id: s.id, nameAr: s.nameAr, nameEn: s.nameEn, logoUrl: s.logoUrl,
+      url: s.hosts.map(function (x) { return x.trim(); }).filter(Boolean).join(","),
+      visible: s.visible !== false
+    };
+  });
+  api("/api/admin/servers", "PUT", out).then(function () { say("تم حفظ السيرفرات"); }).catch(fail);
+}
+
+// ---- the devices -------------------------------------------------------------------------------------------
+// A device is "active" (works), "stopped" (the seller stopped it), "expired" (its time is over) or "waiting"
+// (new, with no trial: it waits for the seller to activate it). The Worker decides the same way.
+// Every change of a device is saved at once (the note, the date, the owner, the subscriptions, stop and start): there is
+// no "save" button, and a change that the server does not accept is taken back.
+var DAY = 86400000;
+var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "", OPTS = false, SELMODE = false;
+var SEL = {};
+var SORTS = [["new", "الأحدث تسجيلاً"], ["seen", "آخر ظهور"], ["exp", "الأقرب انتهاءً"], ["mac", "الماك"]];
+var LENGTHS = [[30, "30 يوم"], [90, "3 أشهر"], [180, "6 أشهر"], [365, "سنة"]];
+
+function newId() { return Math.random().toString(36).slice(2, 8); }
+function validMac(m) { return /^[0-9A-F:]{11,17}$/.test(m); }
+function kid(m) { return m.replace(/:/g, ""); }
+function find(m) {
+  for (var i = 0; i < D.length; i++) if (D[i].mac === m) return D[i];
+  return null;
+}
+function drop(m) {
+  for (var i = 0; i < D.length; i++) if (D[i].mac === m) { D.splice(i, 1); break; }
+  delete SEL[m];
+}
+function t0(s) { var t = Date.parse(s); return t == t ? t : 0; }
+
+function stOf(d) {
+  if (d.active === false) return "stopped";
+  var e = Date.parse(d.expiry);
+  if (e > Date.now()) return "active";
+  return Math.abs(e - Date.parse(d.created)) < 60000 ? "waiting" : "expired";
+}
+// «جديد»: سجّله التطبيق في آخر يومين ولم يفعّله أحد بعد، لا البائع ولا موزع. الجهاز الذي يُفعَّل (من البائع أو بنقاط
+// موزع) تصير مدته أطول مما تعطيه التجربة المجانية وحدها: التجربة أيام قليلة والتفعيل شهر فأكثر. فالحكم بالمدة المسجلة
+// على الجهاز نفسه لا بحالة في هذه الصفحة، وهي واحدة عند البائع وعند كل موزع، فيختفي «جديد» عنه عند الجميع.
+var TRIAL_MAX = 14 * DAY;
+function isNew(d) {
+  if (Date.now() - Date.parse(d.created) >= 2 * DAY) return false;
+  return !(Date.parse(d.expiry) - Date.parse(d.created) > TRIAL_MAX);
+}
+function prep(d) {
+  d.active = d.active !== false;
+  d.key = d.key || "";
+  d.note = d.note || "";
+  d.dist = d.dist || "";
+  d.playlists = d.playlists || [];
+  d._st = stOf(d);
+  return d;
+}
+// the list from the server joins the list in the page; a device that is being saved keeps what the page has
+function mergeD(list) {
+  var old = {}, i;
+  for (i = 0; i < D.length; i++) old[D[i].mac] = D[i];
+  var out = [];
+  for (i = 0; i < list.length; i++) {
+    var n = list[i];
+    if (!validMac(n.mac)) continue;
+    var o = old[n.mac];
+    if (o && o._busy) { o.last_seen = n.last_seen; o.key = n.key || o.key; out.push(o); continue; }
+    if (o) { n._open = o._open; }
+    out.push(prep(n));
+  }
+  D = out;
+  for (var k in SEL) if (!find(k)) delete SEL[k];
+  DLOAD = Date.now();
+}
+
+function ago(iso) {
+  if (!iso) return "غير مسجّل بعد";
+  var s = Math.floor((Date.now() - Date.parse(iso)) / 1000);
+  if (!(s >= 0)) s = 0;
+  if (s < 120) return "الآن";
+  var m = Math.floor(s / 60);
+  if (m < 60) return "منذ " + m + " د";
+  var h = Math.floor(m / 60);
+  if (h < 48) return "منذ " + h + " س";
+  return "منذ " + Math.floor(h / 24) + " يوم";
+}
+function fmt(iso) {
+  var t = new Date(iso);
+  if (isNaN(t.getTime())) return "—";
+  return t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()) + " " + p2(t.getHours()) + ":" + p2(t.getMinutes());
+}
+function daysLeft(d) { return Math.ceil((Date.parse(d.expiry) - Date.now()) / DAY); }
+
+function pillOf(d, soon) {
+  var s = d._st;
+  if (s == "active") { var n = daysLeft(d); return '<span class="pill' + (soon && n <= 7 ? " wait" : "") + '">فعّال · ' + n + ' يوم</span>'; }
+  if (s == "stopped") return '<span class="pill off">موقوف</span>';
+  if (s == "waiting") return '<span class="pill wait">بانتظار التفعيل</span>';
+  var gone = Math.floor((Date.now() - Date.parse(d.expiry)) / DAY);
+  return '<span class="pill off">منتهٍ' + (gone >= 1 ? " منذ " + gone + " يوم" : "") + '</span>';
+}
+function metaOf(d) {
+  var p = [], rec = d.last_seen && Date.now() - Date.parse(d.last_seen) < 600000;
+  p.push((rec ? '<span class="dot"></span>' : "") + "آخر ظهور: " + ago(d.last_seen));
+  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
+  if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
+  // the seller sees whose device it is (a distributor's page has only his own devices, and no such field)
+  if (ROLE == "admin" && d.dist) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
+  if (isNew(d)) p.push('<span class="tag">جديد</span>');
+  return p.join(" · ");
+}
+// the same for the seller's page: what needs a look; when it was seen last is in the details
+function metaA(d) {
+  var p = [];
+  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
+  if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
+  if (d.dist) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
+  if (isNew(d)) p.push('<span class="tag">جديد</span>');
+  return p.join(" · ");
+}
+
+function pickBox(d) {
+  var k = "'" + d.mac + "'";
+  var h = '<div class="pick"><span>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</span>';
+  LENGTHS.forEach(function (x) { h += '<button class="btn" onclick="addDays(' + k + ',' + x[0] + ')">' + x[1] + '</button>'; });
+  return h + '</div>';
+}
+// who owns the device: the seller himself or one of the distributors (their points pay for the activations they make)
+function distPick(d) {
+  var k = "'" + d.mac + "'", known = false, o = "";
+  DSL.forEach(function (x) {
+    if (x.id === d.dist) known = true;
+    o += '<option value="' + esc(x.id) + '"' + (x.id === d.dist ? " selected" : "") + '>' + esc(x.name) + (x.active ? "" : " (معطّل)") + '</option>';
+  });
+  if (d.dist && !known) o += '<option value="' + esc(d.dist) + '" selected>موزع غير معروف</option>';
+  return '<label>الموزع صاحب الجهاز</label><select onchange="saveDist(' + k + ',this.value)" style="width:100%">' +
+    '<option value=""' + (d.dist ? "" : " selected") + '>— بدون موزع (لي) —</option>' + o + '</select>';
+}
+// the details of a device: its subscriptions first (what is asked for most), then the rest
+function detailsOf(d) {
+  var k = "'" + d.mac + "'", st = d._st, b = d._busy ? " disabled" : "";
+  var sbtn = st == "active" ? '<button class="btn stop" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>'
+    : (st == "stopped" ? '<button class="btn go" onclick="startD(' + k + ')"' + b + '>إعادة تشغيل الجهاز</button>' : "");
+  return '<div class="det">' + subBlock("a", d) +
+    '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="saveNote(' + k + ',this.value)">' +
+    '<label>انتهاء التفعيل: يُحفظ عند اختيار التاريخ</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)">' +
+    (DSOK ? distPick(d) : "") +
+    '<div class="dfoot">Device Key: <b class="mono">' + esc(d.key || "—") + '</b> · سُجّل ' + esc(fmt(d.created)) + ' · آخر ظهور: ' + esc(ago(d.last_seen)) + '</div>' +
+    '<div class="row" style="margin-top:8px">' + sbtn + '<button class="btn x" onclick="delD(' + k + ')">حذف الجهاز نهائياً</button></div></div>';
+}
+function cardD(d) {
+  var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts, meta = metaA(d);
+  if (s == "active") acts = '<button class="btn" onclick="pickD(' + k + ')"' + b + '>تمديد</button>';
+  else if (s == "stopped") acts = '<button class="btn go" onclick="startD(' + k + ')"' + b + '>تفعيل</button>';
+  else acts = '<button class="btn go" onclick="pickD(' + k + ')"' + b + '>تفعيل</button>';
+  acts += '<button class="btn" onclick="subOpen(\'a\',' + k + ')"' + b + '>+ اشتراك</button>';
+  // the name of the device opens its details (there is no button for that)
+  return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
+    (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    '<div class="tap" role="button" tabindex="0" aria-expanded="' + (d._open ? "true" : "false") + '" onclick="openD(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openD(' + k + ')}">' +
+    '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d, true) +
+    '<i class="chev" aria-hidden="true">' + (d._open ? "⌃" : "⌄") + '</i></div></div>' +
+    (meta ? '<div class="meta">' + meta + '</div>' : "") + '<div class="acts">' + acts + '</div>' +
+    (d._pick ? pickBox(d) : "") + (d._open ? detailsOf(d) : "") + '</div>';
+}
+
+var CMP = {
+  "new": function (a, b) { return t0(b.created) - t0(a.created); },
+  "seen": function (a, b) { return t0(b.last_seen) - t0(a.last_seen); },
+  "exp": function (a, b) {
+    var x = a._st == "active" ? 0 : 1, y = b._st == "active" ? 0 : 1;
+    if (x != y) return x - y;
+    return x == 0 ? t0(a.expiry) - t0(b.expiry) : t0(b.expiry) - t0(a.expiry);
+  },
+  "mac": function (a, b) { return a.mac < b.mac ? -1 : (a.mac > b.mac ? 1 : 0); }
+};
+// DDF: "" every device, "-" the seller's own, otherwise the id of one distributor
+function inOwner(d) { return DDF === "" || (DDF === "-" ? !d.dist : d.dist === DDF); }
+// a search looks in all the devices (the chip and the distributor that were chosen are put aside); without one they decide
+function viewD() {
+  var toks = qTokens(DQ), out = [];
+  for (var i = 0; i < D.length; i++) {
+    var d = D[i];
+    if (toks.length) { if (!devMatch(d, toks, true)) continue; }
+    else if (!passFilter(d, DF) || !inOwner(d)) continue;
+    out.push(d);
+  }
+  return out.sort(CMP[DS]);
+}
+// «ينتهي قريباً»: it works and its time ends within a week
+var SOON = 7 * DAY;
+function isSoon(d) { return d._st == "active" && Date.parse(d.expiry) - Date.now() <= SOON; }
+function counts() {
+  var c = countsOf(D);
+  c.soon = 0;
+  D.forEach(function (d) { if (isSoon(d)) c.soon++; });
+  return c;
+}
+// the filters of the seller's list: the chips (the same one is highlighted until another is chosen), and the rarer ones in «خيارات»
+var ACHIPS = [["all", "الكل"], ["active", "فعّال"], ["soon", "ينتهي قريباً"], ["expired", "منتهٍ"], ["waiting", "بانتظار التفعيل"]];
+var AMORE = [["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"]];
+function chipBtn(c, cn, q) {
+  return '<button class="chip' + (!q && DF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
+}
+
+// the devices of one distributor only (shown when there are distributors)
+function ownerSel() {
+  if (!DSOK || !DSL.length) return "";
+  var o = '<option value=""' + (DDF === "" ? " selected" : "") + '>كل الأجهزة</option><option value="-"' + (DDF === "-" ? " selected" : "") + '>أجهزتي بدون موزع</option>';
+  DSL.forEach(function (x) { o += '<option value="' + esc(x.id) + '"' + (DDF === x.id ? " selected" : "") + '>' + esc(x.name) + '</option>'; });
+  return '<label>أجهزة موزع معيّن</label><select id="dd" onchange="DDF=this.value;DSHOW=50;listD()" style="width:100%">' + o + '</select>';
+}
+// the rarely used things are behind "خيارات": the order, one distributor's devices, the selection of many, the refresh
+function optsBox() {
+  var so = SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (DS == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("");
+  return '<div class="card opts"><label>حالات أخرى</label><div class="chips wrap">' + AMORE.map(function (c) { return chipBtn(c, counts(), DQ.trim()); }).join("") + '</div><label>الترتيب</label><select id="ds" onchange="DS=this.value;DSHOW=50;listD()" style="width:100%">' + so + '</select>' + ownerSel() +
+    '<div class="row" style="margin-top:10px"><button class="btn' + (SELMODE ? " pri" : "") + '" onclick="toggleSel()">' + (SELMODE ? "إنهاء التحديد" : "تحديد عدة أجهزة") + '</button>' +
+    '<button class="btn" id="dref" onclick="reloadD()">↻ تحديث القائمة</button></div>' +
+    '<small class="hint">آخر تحديث للقائمة ' + p2(new Date(DLOAD).getHours()) + ":" + p2(new Date(DLOAD).getMinutes()) + '</small></div>';
+}
+function rD() {
+  $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
+    '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
+    '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
+    '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
+  listD();
+}
+function listD() {
+  var q = DQ.trim(), v = viewD(), cn = counts(), n = Math.min(v.length, DSHOW), h = "", i, all = v.length > 0;
+  var more = "";
+  AMORE.forEach(function (c) { if (DF == c[0]) more = c[1]; });
+  $("dchips").innerHTML = ACHIPS.filter(function (c) { return c[0] != "waiting" || cn.waiting || DF == "waiting"; }).map(function (c) { return chipBtn(c, cn, q); }).join("");
+  for (i = 0; i < v.length; i++) if (!SEL[v[i].mac]) { all = false; break; }
+  $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (more ? more + ": " : "") + (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
+    '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button></div>' +
+    (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
+  $("dopts").innerHTML = OPTS ? optsBox() : "";
+  for (i = 0; i < n; i++) h += cardD(v[i]);
+  if (!h) {
+    // a MAC that is not there: it can be added from here
+    var mac = q ? normMac(q) : "";
+    h = '<div class="card">' + (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.") +
+      (mac ? '<div class="row" style="margin-top:8px"><button class="btn go" onclick="toggleAdd(\'' + mac + '\',true)">+ إضافة الجهاز ' + mac + '</button></div>' : "") + '</div>';
+  }
+  $("dlist").innerHTML = h;
+  $("dmore").innerHTML = v.length > n ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="DSHOW+=50;listD()">عرض المزيد (' + (v.length - n) + ')</button>' : "";
+  bulkBar();
+}
+// the list that is on the screen, drawn again (the devices)
+function viewRedraw() { if (T == TAB_DEV) listD(); }
+
+function reloadD(quiet) {
+  var b = $("dref");
+  if (b) b.disabled = true;
+  return api("/api/admin/devices").then(function (list) {
+    mergeD(list);
+    viewRedraw();
+    if (b) b.disabled = false;
+    if (!quiet) say("تم التحديث");
+  }).catch(function (e) {
+    if (b) b.disabled = false;
+    if (!quiet) fail(e);
+  });
+}
+// coming back to the page after a while (from WhatsApp, say): the list is brought up to date by itself
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && PW && T == TAB_DEV && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+});
+
+// what is sent for a device: the note and "active" always, the date or the owner only when that is what changed (so that
+// a date that a distributor has just changed is not written over by an old one)
+function body(d, send) {
+  var o = { mac: d.mac, active: d.active !== false, note: (d.note || "").trim() };
+  if (send && send.exp) o.expiry = d.expiry;
+  if (send && send.dist) o.dist = d.dist || null;
+  return o;
+}
+// one change of a device, saved at once; when the server does not accept it, the change is taken back
+function quick(d, change, msg, send, then) {
+  if (d._busy || BUSY) return;
+  var o = { expiry: d.expiry, active: d.active, note: d.note, dist: d.dist };
+  change();
+  d._busy = true; d._pick = false; d._st = stOf(d);
+  viewRedraw();
+  api("/api/admin/devices", "PUT", body(d, send)).then(function () {
+    d._busy = false; viewRedraw(); say(typeof msg == "function" ? msg() : msg);
+    if (then) then();
+  }).catch(function (e) {
+    d.expiry = o.expiry; d.active = o.active; d.note = o.note; d.dist = o.dist;
+    d._busy = false; d._st = stOf(d); viewRedraw(); fail(e);
+  });
+}
+function pickD(m) {
+  var d = find(m);
+  if (!d) return;
+  d._pick = !d._pick;
+  listD();
+}
+function openD(m) {
+  var d = find(m);
+  if (!d) return;
+  d._open = !d._open;
+  listD();
+}
+function stopD(m) {
+  var d = find(m);
+  if (!d || !confirm("إيقاف الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " ؟")) return;
+  quick(d, function () { d.active = false; }, "تم إيقاف الجهاز", {});
+}
+function startD(m) {
+  var d = find(m);
+  if (!d) return;
+  if (Date.parse(d.expiry) > Date.now()) quick(d, function () { d.active = true; }, "تم تفعيل الجهاز", {});
+  else pickD(m);
+}
+function addDays(m, n) {
+  var d = find(m);
+  if (!d) return;
+  quick(d, function () {
+    d.expiry = new Date(Math.max(Date.now(), t0(d.expiry)) + n * DAY).toISOString();
+    d.active = true;
+  }, function () { return "تم التفعيل حتى " + d.expiry.slice(0, 10); }, { exp: true });
+}
+
+// the details of a device: each field is saved when it is left
+function saveNote(m, v) {
+  var d = find(m);
+  if (!d) return;
+  v = v.trim();
+  var was = d.note || "";
+  if (v === was.trim()) return;
+  if (d._busy) { say("الجهاز قيد الحفظ، أعد المحاولة بعد لحظة"); viewRedraw(); return; }
+  d.note = v;
+  api("/api/admin/devices", "PUT", body(d, {})).then(function () {
+    say("تم حفظ الاسم");
+    // the name on the card; the rest of the card stays as it is (what is typed in it is not wiped)
+    var s = document.querySelector("#dv-" + kid(m) + " .names small, #sd-" + kid(m) + " .names small");
+    if (s) s.textContent = v || "بدون ملاحظة";
+  }).catch(function (e) {
+    d.note = was;
+    viewRedraw();
+    fail(e);
+  });
+}
+function saveExp(m, v) {
+  var d = find(m);
+  if (!d || !v) return;
+  var iso = v + "T23:59:59.000Z";
+  if (iso === d.expiry) return;
+  quick(d, function () { d.expiry = iso; }, "تم تغيير تاريخ الانتهاء", { exp: true });
+}
+function saveDist(m, v) {
+  var d = find(m);
+  if (!d || (d.dist || "") === v) return;
+  quick(d, function () { d.dist = v; }, "تم تغيير موزع الجهاز", { dist: true }, function () { dsReload(true); });
+}
+function delD(m) {
+  var d = find(m);
+  if (!d || !confirm("حذف الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " نهائياً؟\nيُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع.\nإن فتح التطبيق من جديد يُسجَّل كجهاز جديد.")) return;
+  api("/api/admin/devices?mac=" + encodeURIComponent(m), "DELETE").then(function () {
+    drop(m); viewRedraw(); say("تم حذف الجهاز");
+  }).catch(fail);
+}
+
+// a device added by hand: the seller knows the MAC of the customer before the customer opens the app
+function normMac(s) {
+  var t = String(s || "").trim();
+  if (!/^[0-9a-f]{2}([:\-. ]?[0-9a-f]{2}){5}$/i.test(t)) return "";
+  return t.toUpperCase().replace(/[^0-9A-F]/g, "").match(/.{2}/g).join(":");
+}
+function addForm(pre) {
+  var o = LENGTHS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join("");
+  return '<div class="card"><label>الماك (12 خانة، بالنقطتين أو بدونهما)</label>' +
+    '<input class="mono" type="text" id="nm" placeholder="AA:BB:CC:DD:EE:FF" value="' + esc(pre || "") + '" autocapitalize="characters" autocomplete="off">' +
+    '<label>اسم الزبون (اختياري)</label><input type="text" id="nn">' +
+    '<label>مدة التفعيل</label><select id="nd">' + o + '</select>' +
+    '<div class="row" style="margin-top:10px"><button class="btn pri" onclick="addDev()">إضافة</button><button class="btn" onclick="toggleAdd()">إلغاء</button></div></div>';
+}
+function toggleAdd(pre, force) {
+  ADD = force ? true : !ADD;
+  $("dadd").innerHTML = ADD ? addForm(pre) : "";
+  if (ADD) $("nm").focus();
+}
+function addDev() {
+  var m = normMac($("nm").value);
+  if (!m) { say("الماك غير صحيح: 12 خانة من 0-9 و A-F"); return; }
+  if (find(m)) {
+    DQ = m; DF = "all"; DSHOW = 50; ADD = false; rD();
+    say("هذا الجهاز موجود، هذه بطاقته");
+    return;
+  }
+  var exp = new Date(Date.now() + (Number($("nd").value) || 30) * DAY).toISOString();
+  api("/api/admin/devices", "PUT", { mac: m, expiry: exp, active: true, note: $("nn").value.trim().slice(0, 500) }).then(function () {
+    DQ = m; DF = "all"; DSHOW = 50; ADD = false;
+    return api("/api/admin/devices").then(function (list) { mergeD(list); if (T == TAB_DEV) rD(); say("تمت إضافة الجهاز وتفعيله"); });
+  }).catch(fail);
+}
+
+// the selection: one action for many devices (it is switched on in "خيارات")
+function toggleSel() {
+  SELMODE = !SELMODE;
+  if (!SELMODE) SEL = {};
+  listD();
+}
+function selD(m, on) {
+  if (on) SEL[m] = 1; else delete SEL[m];
+  var e = $("dv-" + kid(m));
+  if (e) e.className = "card dev" + (on ? " sel" : "");
+  var a = $("sall");
+  if (a && !on) a.checked = false;
+  bulkBar();
+}
+function selAll(on) {
+  viewD().forEach(function (d) { if (on) SEL[d.mac] = 1; else delete SEL[d.mac]; });
+  listD();
+}
+function clearSel() { SEL = {}; listD(); }
+function bulkBar() {
+  var n = 0, k, e = $("bulk");
+  for (k in SEL) n++;
+  var on = T == TAB_DEV && SELMODE && n > 0;
+  document.body.classList.toggle("hasbulk", on);
+  e.style.display = on ? "flex" : "none";
+  e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
+    '<button class="btn go" onclick="bulk(\'start\')"' + (BUSY ? " disabled" : "") + '>تفعيل +30 يوم</button>' +
+    '<button class="btn" onclick="bulk(\'stop\')"' + (BUSY ? " disabled" : "") + '>إيقاف</button>' +
+    '<button class="btn x" onclick="bulk(\'del\')"' + (BUSY ? " disabled" : "") + '>حذف</button>' +
+    '<button class="btn" onclick="clearSel()">إلغاء</button>' : "";
+}
+function bulkOne(m, kind) {
+  var d = find(m);
+  if (!d) return Promise.resolve(false);
+  if (kind == "del") {
+    return api("/api/admin/devices?mac=" + encodeURIComponent(m), "DELETE").then(function () { drop(m); return true; }, function () { return false; });
+  }
+  var ex = d.expiry, ac = d.active;
+  if (kind == "stop") ac = false;
+  else { ac = true; ex = new Date(Math.max(Date.now(), t0(d.expiry)) + 30 * DAY).toISOString(); }
+  return api("/api/admin/devices", "PUT", { mac: m, expiry: ex, active: ac, note: (d.note || "").trim() }).then(function () {
+    d.expiry = ex; d.active = ac; d._st = stOf(d); delete SEL[m];
+    return true;
+  }, function () { return false; });
+}
+function bulk(kind) {
+  var ms = [], k;
+  for (k in SEL) if (find(k)) ms.push(k);
+  if (!ms.length || BUSY) return;
+  var what = { start: "تفعيل " + ms.length + " جهاز لمدة 30 يوم (يُضاف إلى المدة المتبقية)", stop: "إيقاف " + ms.length + " جهاز",
+    del: "حذف " + ms.length + " جهاز نهائياً؟\nلا يمكن التراجع. إن فتح أحدها التطبيق من جديد يُسجَّل كجهاز جديد" }[kind];
+  if (!confirm(what + " ؟")) return;
+  BUSY = true; bulkBar();
+  var i = 0, running = 0, done = 0, okN = 0;
+  function finish() {
+    BUSY = false;
+    listD();
+    say("تم: " + okN + (okN < ms.length ? " · لم ينجح: " + (ms.length - okN) + " (ما زالت محددة)" : ""));
+  }
+  function next() {
+    while (running < 6 && i < ms.length) {
+      running++;
+      bulkOne(ms[i++], kind).then(function (r) {
+        running--; done++;
+        if (r) okN++;
+        say("جارٍ التنفيذ... " + done + " / " + ms.length);
+        if (done == ms.length) finish(); else next();
+      });
+    }
+  }
+  next();
+}
+
+// ---- the settings ------------------------------------------------------------------------------------------
+function fc(k, lab, t, hint) {
+  return '<label>' + lab + '</label><input type="' + t + '" value="' + esc(C[k]) + '" oninput="C.' + k + '=this.value">' +
+    (hint ? '<small class="hint">' + hint + '</small>' : "");
+}
+// a link to give to somebody, to copy
+function linkRow(label, url) {
+  return '<label>' + label + '</label><div class="row" style="flex-wrap:nowrap"><input class="mono" type="text" readonly value="' + esc(url) + '" onfocus="this.select()" style="flex:1;min-width:0">' +
+    '<button class="btn" onclick="copyText(\'' + url + '\')">نسخ</button></div>';
+}
+// ---- the pages that the settings lead to ------------------------------------------------------------------------------
+// The servers (the packages that the app shows).
+function rSrv() {
+  $("view").innerHTML = '<div class="bar"><input type="text" id="sq" placeholder="ابحث عن سيرفر..." value="' + esc(Q) + '" oninput="Q=this.value;listS()">' +
+    '<button class="btn sm" onclick="addS()">+</button><button class="btn pri sm" onclick="saveS()">حفظ</button></div>' +
+    '<div class="selrow"><span id="scnt0"></span></div><div id="slist"></div>';
+  listS();
+}
+// The message that every user of the app receives.
+function rMsg() {
+  $("view").innerHTML = '<div class="card"><small class="hint">تصل هذه الرسالة إلى كل من يستعمل التطبيق.</small>' +
+    '<label>نص الرسالة</label><input type="text" value="' + esc(MSG) + '" oninput="MSG=this.value">' +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الرسالة</button></div></div>';
+}
+// The version of the app and the address that it is updated from.
+function rUpd() {
+  $("view").innerHTML = '<div class="card"><small class="hint">إن كان هذا الإصدار أعلى من إصدار التطبيق عند المستخدم عرض له التطبيق التحديث من الرابط أدناه.</small>' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ</button></div></div>';
+}
+// The rest: the trial, the speed test, the WhatsApp number.
+function rSet() {
+  $("view").innerHTML = '<div class="card">' +
+    fc("trialDays", "أيام التجربة للجهاز الجديد", "number", "0 = بلا تجربة: الجهاز الجديد يظهر في «الأجهزة» بحالة «بانتظار التفعيل» ولا يعمل حتى تفعّله أنت.") +
+    fc("speedTestUrl", "رابط ملف اختبار السرعة (اختياري)", "text") +
+    (C.contactPhone !== undefined ? fc("contactPhone", "رقم واتساب الإدارة (يفتحه رمز QR في التطبيق)", "text",
+      "بالصيغة الدولية بدون + ولا صفر في أولها، مثل 905374566687. الزبون الذي ليس له موزع يتواصل مع هذا الرقم، وزبائن كل موزع يتواصلون مع رقم موزعهم.") : "") +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الإعدادات</button></div></div>';
+}
+
+// ---- the settings: the pages that are not needed every day, and the links to give ------------------------------------
+function rHub() {
+  var h = "";
+  SETP.forEach(function (p) {
+    h += '<button type="button" class="hubrow" onclick="go(' + p[0] + ')">' + ic(p[3]) + '<span><b>' + p[1] + '</b><small>' + p[2] + '</small></span><i aria-hidden="true">‹</i></button>';
+  });
+  $("view").innerHTML = '<div class="hub">' + h + '</div>' +
+    '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>';
+}
+function saveC() {
+  // "matches" stays in the stored message as an empty list: old app versions read that key
+  var body = {
+    version: C.version, updateUrl: C.updateUrl, trialDays: C.trialDays, speedTestUrl: C.speedTestUrl,
+    message: JSON.stringify({ m: MSG, matches: [] })
+  };
+  // sent only when the Worker has told this panel the number (an older Worker does not know it)
+  if (C.contactPhone !== undefined) body.contactPhone = String(C.contactPhone || "").trim();
+  api("/api/admin/config", "PUT", body).then(function () { say("تم الحفظ"); }).catch(fail);
+}
+
+shell();
+if (ROLE == "dist") { if (DK) distLoad(); } else if (PW) loadAll();
