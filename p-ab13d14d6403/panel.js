@@ -7,21 +7,23 @@ var ROLE = localStorage.getItem("role") == "dist" ? "dist" : "admin";
 var DK = localStorage.getItem("dk") || "";
 var DU = localStorage.getItem("du") || "";
 var LR = ROLE;
-var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 1;
-// The menu has four entries: the devices (the page that opens first), the distributors, the site and the settings. The
-// settings are a page that leads to four more (SETP); the menu keeps «الإعدادات» lit while one of them is open. The numbers of
-// the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10;
+var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 2;
+// The menu has five entries: the new devices (the page that opens first), the distributors, the expired devices, the message to
+// the users, and «المزيد», which leads to the pages that are not needed every day (SETP). The menu keeps «المزيد» lit while one of
+// them is open. The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10;
 var NAV = [
-  [TAB_DEV, "الأجهزة", "tv"],
+  [TAB_NEW, "أجهزة جديدة", "newdev"],
   [TAB_DIST, "الموزعون", "users"],
-  [TAB_SITE, "الموقع", "globe"],
-  [TAB_SET, "الإعدادات", "sliders"]
+  [TAB_EXP, "الأجهزة المنتهية", "clock"],
+  [TAB_MSG, "رسالة لكل المستخدمين", "chat"],
+  [TAB_SET, "المزيد", "more"]
 ];
-// the pages that the settings lead to: [id, name, what is in it, icon]
+// the pages that «المزيد» leads to: [id, name, what is in it, icon]
 var SETP = [
+  [TAB_DEV, "كل الأجهزة", "البحث في كل الأجهزة وتصفيتها وإضافة جهاز", "tv"],
+  [TAB_SITE, "الموقع", "صفحة تحميل التطبيقات للزبائن وأرقامها", "globe"],
   [TAB_SRV, "السيرفرات", "الباقات التي يعرضها التطبيق", "server"],
-  [TAB_MSG, "رسالة للمستخدمين", "نص يصل إلى كل من يستعمل التطبيق", "chat"],
   [TAB_UPD, "تحديث التطبيق", "رقم الإصدار ورابط التحديث", "upd"],
   [TAB_GEN, "إعدادات عامة", "أيام التجربة، رقم واتساب الإدارة", "sliders"]
 ];
@@ -40,6 +42,9 @@ var IC = {
   upd: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5V8M8.5 11.5 12 8l3.5 3.5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  newdev: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4M12 8v5M9.5 10.5h5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
 };
 function ic(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -141,12 +146,20 @@ function tabs() {
     return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span></button>';
   }).join("");
 }
-function go(n) { T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0); }
+function go(n) {
+  if (n != T && isDevPage(n)) DQ = "";
+  T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0);
+  // a page of devices that is opened after a while shows the devices as they are now (nothing is drawn again if nothing changed)
+  if (isDevPage(n) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+}
+// the three pages of devices: the new ones, the expired ones, and all of them («المزيد» leads to the last)
+function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_EXP || n == TAB_DEV; }
+// the way back of a page that «المزيد» leads to (a page that draws itself again, like the site, puts it in again)
+function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
-  if (T == TAB_DEV) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
+  if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
   else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
-  // a page that the settings lead to has a way back
-  if (setp(T)) $("view").insertAdjacentHTML("afterbegin", '<button type="button" class="back" onclick="go(TAB_SET)">→ الإعدادات</button>');
+  if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
 // instead of leaving the panel.
@@ -331,6 +344,8 @@ function isNew(d) {
   if (Date.now() - Date.parse(d.created) >= 2 * DAY) return false;
   return !(Date.parse(d.expiry) - Date.parse(d.created) > TRIAL_MAX);
 }
+// «أجهزة جديدة»: what waits for the seller: a device that nobody has activated yet (it has no time at all, or only the free trial)
+function isFresh(d) { return d._st == "waiting" || (d._st != "stopped" && isNew(d)); }
 function prep(d) {
   d.active = d.active !== false;
   d.key = d.key || "";
@@ -399,8 +414,10 @@ function metaA(d) {
   var p = [];
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
-  if (d.dist) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
-  if (isNew(d)) p.push('<span class="tag">جديد</span>');
+  if (T == TAB_NEW) p.push("سُجّل " + ago(d.created));
+  // inside the list of a distributor every device is his: his name is not said on every card
+  if (d.dist && T != TAB_DIST) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
+  if (isNew(d) && T != TAB_NEW) p.push('<span class="tag">جديد</span>');
   return p.join(" · ");
 }
 
@@ -433,7 +450,7 @@ function detailsOf(d) {
     '<div class="dfoot">Device Key: <b class="mono">' + esc(d.key || "—") + '</b> · سُجّل ' + esc(fmt(d.created)) + ' · آخر ظهور: ' + esc(ago(d.last_seen)) + '</div>' +
     '<div class="row" style="margin-top:8px">' + sbtn + '<button class="btn x" onclick="delD(' + k + ')">حذف الجهاز نهائياً</button></div></div>';
 }
-function cardD(d) {
+function cardD(d, extra) {
   var m = d.mac, k = "'" + m + "'", s = d._st, b = d._busy ? " disabled" : "", acts, meta = metaA(d);
   if (s == "active") acts = '<button class="btn" onclick="pickD(' + k + ')"' + b + '>تمديد</button>';
   else if (s == "stopped") acts = '<button class="btn go" onclick="startD(' + k + ')"' + b + '>تفعيل</button>';
@@ -441,11 +458,11 @@ function cardD(d) {
   acts += '<button class="btn" onclick="subOpen(\'a\',' + k + ')"' + b + '>+ اشتراك</button>';
   // the name of the device opens its details (there is no button for that)
   return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
-    (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    (SELMODE && T == TAB_DEV ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (d._open ? "true" : "false") + '" onclick="openD(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openD(' + k + ')}">' +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d, true) +
     '<i class="chev" aria-hidden="true">' + (d._open ? "⌃" : "⌄") + '</i></div></div>' +
-    (meta ? '<div class="meta">' + meta + '</div>' : "") + '<div class="acts">' + acts + '</div>' +
+    (meta ? '<div class="meta">' + meta + '</div>' : "") + (extra ? '<div class="meta">' + extra + '</div>' : "") + '<div class="acts">' + acts + '</div>' +
     (d._pick ? pickBox(d) : "") + (d._open ? detailsOf(d) : "") + '</div>';
 }
 
@@ -457,20 +474,24 @@ var CMP = {
     if (x != y) return x - y;
     return x == 0 ? t0(a.expiry) - t0(b.expiry) : t0(b.expiry) - t0(a.expiry);
   },
-  "mac": function (a, b) { return a.mac < b.mac ? -1 : (a.mac > b.mac ? 1 : 0); }
+  "mac": function (a, b) { return a.mac < b.mac ? -1 : (a.mac > b.mac ? 1 : 0); },
+  // «الأجهزة المنتهية»: the one that ended last comes first
+  "gone": function (a, b) { return t0(b.expiry) - t0(a.expiry); }
 };
 // DDF: "" every device, "-" the seller's own, otherwise the id of one distributor
 function inOwner(d) { return DDF === "" || (DDF === "-" ? !d.dist : d.dist === DDF); }
-// a search looks in all the devices (the chip and the distributor that were chosen are put aside); without one they decide
+// The three pages of devices. «أجهزة جديدة»: the ones that wait to be activated, the newest first. «الأجهزة المنتهية»: the ones whose
+// time is over, the last to end first. «كل الأجهزة»: everything, with the chips and «خيارات». A search looks in all the devices
+// (what the page shows, and the chip and the distributor that were chosen, are put aside while one is typed).
 function viewD() {
-  var toks = qTokens(DQ), out = [];
+  var toks = qTokens(DQ), out = [], f = T == TAB_NEW ? "fresh" : (T == TAB_EXP ? "expired" : DF);
   for (var i = 0; i < D.length; i++) {
     var d = D[i];
     if (toks.length) { if (!devMatch(d, toks, true)) continue; }
-    else if (!passFilter(d, DF) || !inOwner(d)) continue;
+    else if (!passFilter(d, f) || (T == TAB_DEV && !inOwner(d))) continue;
     out.push(d);
   }
-  return out.sort(CMP[DS]);
+  return out.sort(T == TAB_NEW ? CMP["new"] : (T == TAB_EXP ? CMP.gone : CMP[DS]));
 }
 // «ينتهي قريباً»: it works and its time ends within a week
 var SOON = 7 * DAY;
@@ -512,34 +533,40 @@ function rD() {
 }
 function listD() {
   var q = DQ.trim(), v = viewD(), cn = counts(), n = Math.min(v.length, DSHOW), h = "", i, all = v.length > 0;
-  var more = "";
+  // only «كل الأجهزة» has the chips, «خيارات» and the selection; the other two pages are one list each
+  var full = T == TAB_DEV, more = "";
   AMORE.forEach(function (c) { if (DF == c[0]) more = c[1]; });
-  $("dchips").innerHTML = ACHIPS.filter(function (c) { return c[0] != "waiting" || cn.waiting || DF == "waiting"; }).map(function (c) { return chipBtn(c, cn, q); }).join("");
+  $("dchips").innerHTML = full ? ACHIPS.filter(function (c) { return c[0] != "waiting" || cn.waiting || DF == "waiting"; }).map(function (c) { return chipBtn(c, cn, q); }).join("") : "";
   for (i = 0; i < v.length; i++) if (!SEL[v[i].mac]) { all = false; break; }
-  $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (more ? more + ": " : "") + (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
-    '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button></div>' +
-    (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
-  $("dopts").innerHTML = OPTS ? optsBox() : "";
+  $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (full && more ? more + ": " : "") + (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
+    (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</div>' +
+    (full && SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
+  $("dopts").innerHTML = full && OPTS ? optsBox() : "";
   for (i = 0; i < n; i++) h += cardD(v[i]);
   if (!h) {
     // a MAC that is not there: it can be added from here
     var mac = q ? normMac(q) : "";
-    h = '<div class="card">' + (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.") +
+    h = '<div class="card">' + (q ? "لا توجد نتائج" : (T == TAB_NEW ? "لا توجد أجهزة جديدة الآن." : (T == TAB_EXP ? "لا توجد أجهزة منتهية." : (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.")))) +
       (mac ? '<div class="row" style="margin-top:8px"><button class="btn go" onclick="toggleAdd(\'' + mac + '\',true)">+ إضافة الجهاز ' + mac + '</button></div>' : "") + '</div>';
   }
   $("dlist").innerHTML = h;
   $("dmore").innerHTML = v.length > n ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="DSHOW+=50;listD()">عرض المزيد (' + (v.length - n) + ')</button>' : "";
   bulkBar();
 }
-// the list that is on the screen, drawn again (the devices)
-function viewRedraw() { if (T == TAB_DEV) listD(); }
+// the list that is on the screen, drawn again: the devices (on their three pages), or the distributors with their devices
+function viewRedraw() { if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw(); }
 
+// what the lists show of the devices, as one text (to see whether a refresh brought anything)
+function sigD() {
+  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0].join("|"); }).join("\n");
+}
 function reloadD(quiet) {
   var b = $("dref");
   if (b) b.disabled = true;
   return api("/api/admin/devices").then(function (list) {
+    var s0 = sigD();
     mergeD(list);
-    viewRedraw();
+    if (!quiet || sigD() !== s0) viewRedraw();
     if (b) b.disabled = false;
     if (!quiet) say("تم التحديث");
   }).catch(function (e) {
@@ -549,7 +576,7 @@ function reloadD(quiet) {
 }
 // coming back to the page after a while (from WhatsApp, say): the list is brought up to date by itself
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && PW && T == TAB_DEV && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+  if (!document.hidden && PW && (isDevPage() || T == TAB_DIST) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 });
 
 // what is sent for a device: the note and "active" always, the date or the owner only when that is what changed (so that
@@ -579,13 +606,13 @@ function pickD(m) {
   var d = find(m);
   if (!d) return;
   d._pick = !d._pick;
-  listD();
+  viewRedraw();
 }
 function openD(m) {
   var d = find(m);
   if (!d) return;
   d._open = !d._open;
-  listD();
+  viewRedraw();
 }
 function stopD(m) {
   var d = find(m);
@@ -639,11 +666,24 @@ function saveDist(m, v) {
   if (!d || (d.dist || "") === v) return;
   quick(d, function () { d.dist = v; }, "تم تغيير موزع الجهاز", { dist: true }, function () { dsReload(true); });
 }
+// Deleting a device asks first, in a box of the page (not the dialog of the browser). A device that has time left (somebody uses
+// it, or has paid for it) is said to be so, with the days that it has.
 function delD(m) {
   var d = find(m);
-  if (!d || !confirm("حذف الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " نهائياً؟\nيُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع.\nإن فتح التطبيق من جديد يُسجَّل كجهاز جديد.")) return;
+  if (!d) return;
+  var live = Date.parse(d.expiry) > Date.now();
+  modal('<h3 style="margin:0 0 6px">حذف الجهاز؟</h3>' +
+    '<div class="meta" style="margin-top:0"><span class="mono">' + esc(m) + '</span>' + (d.note ? " · " + esc(d.note) : "") + (d.dist ? " · الموزع: " + esc(distName(d.dist) || "موزع محذوف") : "") + '</div>' +
+    (live ? '<div class="warn">هذا الجهاز ' + (d.active === false ? "موقوف" : "مفعّل") + ' ومتبقٍ له <b>' + daysLeft(d) + ' يوم</b>. إن حذفته توقف عند الزبون فوراً.</div>' : "") +
+    '<div class="meta">يُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع. إن فتح التطبيق من جديد يُسجَّل كجهاز جديد.</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="delgo" onclick="delGo(\'' + m + '\')">نعم، احذف الجهاز</button></div>');
+}
+function delGo(m) {
+  closeModal();
+  if (!find(m)) return;
   api("/api/admin/devices?mac=" + encodeURIComponent(m), "DELETE").then(function () {
     drop(m); viewRedraw(); say("تم حذف الجهاز");
+    if (T == TAB_DIST) dsReload(true);
   }).catch(fail);
 }
 
@@ -677,7 +717,7 @@ function addDev() {
   var exp = new Date(Date.now() + (Number($("nd").value) || 30) * DAY).toISOString();
   api("/api/admin/devices", "PUT", { mac: m, expiry: exp, active: true, note: $("nn").value.trim().slice(0, 500) }).then(function () {
     DQ = m; DF = "all"; DSHOW = 50; ADD = false;
-    return api("/api/admin/devices").then(function (list) { mergeD(list); if (T == TAB_DEV) rD(); say("تمت إضافة الجهاز وتفعيله"); });
+    return api("/api/admin/devices").then(function (list) { mergeD(list); if (isDevPage()) rD(); say("تمت إضافة الجهاز وتفعيله"); });
   }).catch(fail);
 }
 
@@ -726,12 +766,18 @@ function bulkOne(m, kind) {
     return true;
   }, function () { return false; });
 }
+// how many of these devices have time left (somebody uses them, or has paid for them)
+function liveN(ms) {
+  var n = 0;
+  ms.forEach(function (m) { var d = find(m); if (d && Date.parse(d.expiry) > Date.now()) n++; });
+  return n;
+}
 function bulk(kind) {
   var ms = [], k;
   for (k in SEL) if (find(k)) ms.push(k);
   if (!ms.length || BUSY) return;
   var what = { start: "تفعيل " + ms.length + " جهاز لمدة 30 يوم (يُضاف إلى المدة المتبقية)", stop: "إيقاف " + ms.length + " جهاز",
-    del: "حذف " + ms.length + " جهاز نهائياً؟\nلا يمكن التراجع. إن فتح أحدها التطبيق من جديد يُسجَّل كجهاز جديد" }[kind];
+    del: "حذف " + ms.length + " جهاز نهائياً؟" + (liveN(ms) ? "\nمنها " + liveN(ms) + " جهاز مفعّل له أيام متبقية" : "") + "\nلا يمكن التراجع. إن فتح أحدها التطبيق من جديد يُسجَّل كجهاز جديد" }[kind];
   if (!confirm(what + " ؟")) return;
   BUSY = true; bulkBar();
   var i = 0, running = 0, done = 0, okN = 0;

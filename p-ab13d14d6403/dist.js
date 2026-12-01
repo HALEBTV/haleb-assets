@@ -92,7 +92,8 @@ function closeModal() { var m = $("modal"); if (m) m.parentNode.removeChild(m); 
 // =====================================================================================================
 // the seller's tab
 // =====================================================================================================
-var DSL = [], DSO = {}, DSP = {}, DSNEW = false, DSBUSY = false, DSOK = false;
+// DSE: the form of a distributor that is open; DSLG: the log of the points that was read for him; DSN: how many of his devices show
+var DSL = [], DSO = {}, DSP = {}, DSE = {}, DSLG = {}, DSN = {}, DSNEW = false, DSBUSY = false, DSOK = false;
 
 function dsFind(id) {
   for (var i = 0; i < DSL.length; i++) if (DSL[i].id === id) return DSL[i];
@@ -136,6 +137,8 @@ function rDist() {
     '<div id="dsnew"></div><div id="dssum"></div><div id="dsl"></div>';
   dsDraw();
   dsReload(true);
+  // the devices that every distributor has are drawn from the list of devices: bring it up to date too
+  reloadD(true);
 }
 function dsDraw() {
   if (!$("dsl")) return;
@@ -287,16 +290,55 @@ function dsLog(id) {
 // ---- the details of a distributor ----
 function dsOpen(id) {
   DSO[id] = !DSO[id];
+  if (DSO[id]) { DSN[id] = 10; dsLoadLog(id); }
   dsDraw();
+}
+// the form with his data (the name, the number, the keys) is behind a button: it is not what the seller looks for
+function dsEdit(id) {
+  DSE[id] = !DSE[id];
+  dsDraw();
+}
+// the log of his points says which devices he activated, for how long and when (the newest entry is the first)
+function dsLoadLog(id) {
+  api("/api/admin/points?id=" + encodeURIComponent(id) + "&limit=500").then(function (l) {
+    DSLG[id] = l;
+    if (T == TAB_DIST && DSO[id]) dsDraw();
+  }, function () { /* the devices show without this line */ });
 }
 function dsEd(id, k, v) {
   var x = dsFind(id);
   if (!x) return;
   x[k] = v; x._dirty = true;
 }
+function mLabel(m) { return m == 12 ? "سنة" : (m == 1 ? "شهر" : (m == 2 ? "شهران" : (m >= 3 && m <= 10 ? m + " أشهر" : m + " شهراً"))); }
+// the devices of a distributor: the ones that he activated last first, each as the card of the seller's page, with a line that
+// says what he did (from the log of his points)
+function dsDevs(x) {
+  var list = D.filter(function (v) { return v.dist === x.id; }), last = {}, cnt = {}, i;
+  (DSLG[x.id] || []).forEach(function (lg) {
+    if (lg.kind == "activate" && lg.mac) { if (!last[lg.mac]) last[lg.mac] = lg; cnt[lg.mac] = (cnt[lg.mac] || 0) + 1; }
+  });
+  list.sort(function (a, b) {
+    var p = last[a.mac] ? t0(last[a.mac].ts) : 0, q = last[b.mac] ? t0(last[b.mac].ts) : 0;
+    return q - p || t0(b.created) - t0(a.created);
+  });
+  var n = Math.min(list.length, DSN[x.id] || 10), h = "";
+  for (i = 0; i < n; i++) {
+    var lg = last[list[i].mac];
+    h += cardD(list[i], lg ? 'فعّلها الموزع: <b>' + mLabel(lg.months) + '</b> · ' + ago(lg.ts) + (cnt[list[i].mac] > 1 ? ' · ' + cnt[list[i].mac] + ' مرات' : '') : "");
+  }
+  return '<div class="dsdevs"><b>أجهزة الموزع (' + list.length + ')</b>' + (h || '<div class="meta">لا أجهزة له بعد.</div>') +
+    (list.length > n ? '<button class="btn more" onclick="DSN[\'' + x.id + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
+}
 function dsDetails(x) {
   var k = "'" + x.id + "'";
-  return '<div class="det"><div class="meta">' + (x.username ? 'المستخدم <span class="mono">' + esc(x.username) + '</span> · ' : '') + 'بها اشتراك ' + dsWithSubs(x.id) + ' · آخر دخول: ' + (x.last_login ? ago(x.last_login) : 'لم يدخل بعد') + '</div><div class="row"><button class="btn" onclick="dsLog(' + k + ')">سجل النقاط</button></div><label>الاسم</label><input type="text" value="' + esc(x.name) + '" oninput="dsEd(' + k + ',\'name\',this.value)">' +
+  return '<div class="det"><div class="meta">' + (x.username ? 'المستخدم <span class="mono">' + esc(x.username) + '</span> · ' : '') + 'بها اشتراك ' + dsWithSubs(x.id) + ' · آخر دخول: ' + (x.last_login ? ago(x.last_login) : 'لم يدخل بعد') + '</div>' + dsDevs(x) +
+    '<div class="row" style="margin-top:8px"><button class="btn" onclick="dsLog(' + k + ')">سجل النقاط</button><button class="btn" onclick="dsEdit(' + k + ')">' + (DSE[x.id] ? "إخفاء بيانات الموزع ⌃" : "بيانات الموزع ⌄") + '</button></div>' +
+    (DSE[x.id] ? dsForm(x) : "") + '</div>';
+}
+function dsForm(x) {
+  var k = "'" + x.id + "'";
+  return '<label>الاسم</label><input type="text" value="' + esc(x.name) + '" oninput="dsEd(' + k + ',\'name\',this.value)">' +
     '<label>رقم واتساب (دولي بدون + ولا صفر)</label><input class="mono" type="text" inputmode="numeric" value="' + esc(x.phone) + '" oninput="dsEd(' + k + ',\'phone\',this.value)">' +
     '<label>ملاحظة</label><input type="text" value="' + esc(x.note) + '" oninput="dsEd(' + k + ',\'note\',this.value)">' +
     '<div class="foot"><label class="sw"><input type="checkbox" ' + (x.active ? "checked" : "") + ' onchange="dsEd(' + k + ',\'active\',this.checked)"> مفعّل</label>' +
@@ -304,7 +346,7 @@ function dsDetails(x) {
     '<div class="row" style="margin-top:8px"><button class="btn" onclick="dsReset(' + k + ')">مفتاح عشوائي جديد</button><button class="btn pri" onclick="dsSave(' + k + ')">حفظ</button></div>' +
     '<label>اسم المستخدم للدخول</label><input class="mono" type="text" id="dsu-' + x.id + '" value="' + esc(x.username) + '" autocomplete="off" autocapitalize="off" spellcheck="false">' +
     '<label>كلمة مرور جديدة (' + PWHINT + ')</label><input class="mono" type="text" id="dspw-' + x.id + '" autocomplete="off" autocapitalize="off" spellcheck="false">' +
-    '<div class="row" style="margin-top:8px"><button class="btn go" onclick="dsSetPw(' + k + ')">حفظ اسم المستخدم وكلمة المرور</button></div></div>';
+    '<div class="row" style="margin-top:8px"><button class="btn go" onclick="dsSetPw(' + k + ')">حفظ اسم المستخدم وكلمة المرور</button></div>';
 }
 function dsBody(x, extra) {
   var o = { id: x.id, name: (x.name || "").trim(), phone: String(x.phone || "").trim(), code: String(x.code || "").trim(), active: x.active !== false, note: (x.note || "").trim(), username: x.username || "" };
@@ -316,7 +358,7 @@ function dsSave(id) {
   if (!x || DSBUSY) return;
   DSBUSY = true;
   api("/api/admin/distributors", "PUT", dsBody(x, {})).then(function () {
-    DSBUSY = false; x._dirty = false; DSO[id] = false;
+    DSBUSY = false; x._dirty = false; DSO[id] = false; DSE[id] = false;
     return dsReload(true).then(function () { say("تم حفظ الموزع"); });
   }).catch(function (e) { DSBUSY = false; fail(e); });
 }
@@ -391,6 +433,7 @@ function passFilter(d, f) {
   if (f == "new") return isNew(d);
   if (f == "subs") return d.playlists.length > 0;
   if (f == "soon") return isSoon(d);
+  if (f == "fresh") return isFresh(d);
   return d._st == f;
 }
 function countsOf(list) {
@@ -456,7 +499,7 @@ function subNewId(d) {
 // where the lists are drawn again after a change
 function subRedraw(w, m) {
   if (w == "d") dvList();
-  else listD();
+  else viewRedraw();
 }
 function subFocus(m) {
   var e = document.getElementById("sbf-" + kid(m));

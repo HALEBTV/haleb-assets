@@ -52,14 +52,14 @@ function siteLoad() {
 // ---- the page of the tab --------------------------------------------------------------------------------------------
 function rSite() {
   if (!SITE) {
-    $("view").innerHTML = '<div class="card">' + (SERR ? esc(SERR) + '<div class="row" style="margin-top:10px"><button class="btn" onclick="SERR=\'\';rSite()">إعادة المحاولة</button></div>' : "جارٍ التحميل...") + '</div>';
+    $("view").innerHTML = backBtn() + '<div class="card">' + (SERR ? esc(SERR) + '<div class="row" style="margin-top:10px"><button class="btn" onclick="SERR=\'\';rSite()">إعادة المحاولة</button></div>' : "جارٍ التحميل...") + '</div>';
     if (!SERR) siteLoad();
     return;
   }
   var h = SITEI.hosts || {};
   var s = SITE.settings;
   sBannerFix();
-  $("view").innerHTML =
+  $("view").innerHTML = backBtn() +
     '<div class="card"><b>موقع الزبائن</b>' +
     '<div class="hint">الصفحة التي يفتحها الزبون لتحميل التطبيقات. ما تكتبه هنا يظهر فيها بعد الحفظ (خلال دقيقة تقريباً).</div>' +
     (SITEI.seed ? '<div class="swarn">هذا هو المحتوى الأولي للموقع. عدّل ما تريد ثم اضغط «حفظ التغييرات» ليصبح محتواك.</div>' : "") +

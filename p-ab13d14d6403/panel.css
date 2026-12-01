@@ -237,3 +237,10 @@ body.navopen{overflow:hidden}
   body.adm #view{grid-column:2;grid-row:2;min-width:0}
   body.adm .menub,body.adm .scrim,body.adm .top .lg-logo{display:none}
 }
+/* the devices of a distributor (in his details), and the box that asks before a device is deleted */
+.dsdevs{margin:8px 0 4px}
+.dsdevs>b{display:block;margin:2px 4px 8px;font-size:14px}
+.dsdevs .card.dev{background:#fff;border-color:#d3dcf1}
+.dsdevs .more{width:100%;margin-bottom:6px}
+.modal .warn{margin:10px 0 6px;padding:10px 12px;border-radius:14px;background:#f6e3b4;color:#6b4a00;font-size:14px;line-height:1.7}
+.modal .meta{line-height:1.8}
