@@ -147,7 +147,7 @@ function tabs() {
   }).join("");
 }
 function go(n) {
-  if (n != T && isDevPage(n)) DQ = "";
+  if (n != T) { SEL = {}; SELMODE = false; if (isDevPage(n)) DQ = ""; }
   T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0);
   // a page of devices that is opened after a while shows the devices as they are now (nothing is drawn again if nothing changed)
   if (isDevPage(n) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
@@ -458,7 +458,7 @@ function cardD(d, extra) {
   acts += '<button class="btn" onclick="subOpen(\'a\',' + k + ')"' + b + '>+ اشتراك</button>';
   // the name of the device opens its details (there is no button for that)
   return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
-    (SELMODE && T == TAB_DEV ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    (SELMODE && isDevPage() ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (d._open ? "true" : "false") + '" onclick="openD(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openD(' + k + ')}">' +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d, true) +
     '<i class="chev" aria-hidden="true">' + (d._open ? "⌃" : "⌄") + '</i></div></div>' +
@@ -538,9 +538,10 @@ function listD() {
   AMORE.forEach(function (c) { if (DF == c[0]) more = c[1]; });
   $("dchips").innerHTML = full ? ACHIPS.filter(function (c) { return c[0] != "waiting" || cn.waiting || DF == "waiting"; }).map(function (c) { return chipBtn(c, cn, q); }).join("") : "";
   for (i = 0; i < v.length; i++) if (!SEL[v[i].mac]) { all = false; break; }
+  var selb = v.length || SELMODE ? '<button class="btn selb" onclick="selBtn()">' + (SELMODE ? "إلغاء التحديد" : "تحديد الكل") + '</button>' : "";
   $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (full && more ? more + ": " : "") + (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
-    (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</div>' +
-    (full && SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
+    '<span class="selact">' + selb + (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</span></div>' +
+    (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
   $("dopts").innerHTML = full && OPTS ? optsBox() : "";
   for (i = 0; i < n; i++) h += cardD(v[i]);
   if (!h) {
@@ -740,10 +741,17 @@ function selAll(on) {
   listD();
 }
 function clearSel() { SEL = {}; listD(); }
+// «تحديد الكل»: the selection is switched on and everything that the list shows (all of it, also what is not drawn yet) is selected.
+// While there is a selection the same button ends it («إلغاء التحديد»).
+function selBtn() {
+  if (SELMODE) { SELMODE = false; SEL = {}; listD(); return; }
+  SELMODE = true;
+  selAll(true);
+}
 function bulkBar() {
   var n = 0, k, e = $("bulk");
   for (k in SEL) n++;
-  var on = T == TAB_DEV && SELMODE && n > 0;
+  var on = isDevPage() && SELMODE && n > 0;
   document.body.classList.toggle("hasbulk", on);
   e.style.display = on ? "flex" : "none";
   e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
@@ -766,23 +774,43 @@ function bulkOne(m, kind) {
     return true;
   }, function () { return false; });
 }
-// how many of these devices have time left (somebody uses them, or has paid for them)
-function liveN(ms) {
+// how many of these devices have time left (somebody uses them, or has paid for them); `working`: only the ones that are not stopped
+function liveN(ms, working) {
   var n = 0;
-  ms.forEach(function (m) { var d = find(m); if (d && Date.parse(d.expiry) > Date.now()) n++; });
+  ms.forEach(function (m) { var d = find(m); if (d && Date.parse(d.expiry) > Date.now() && (!working || d.active !== false)) n++; });
   return n;
 }
+// What the selection does is asked first, in a box of the page (the same as the deletion of one device).
 function bulk(kind) {
   var ms = [], k;
   for (k in SEL) if (find(k)) ms.push(k);
   if (!ms.length || BUSY) return;
-  var what = { start: "تفعيل " + ms.length + " جهاز لمدة 30 يوم (يُضاف إلى المدة المتبقية)", stop: "إيقاف " + ms.length + " جهاز",
-    del: "حذف " + ms.length + " جهاز نهائياً؟" + (liveN(ms) ? "\nمنها " + liveN(ms) + " جهاز مفعّل له أيام متبقية" : "") + "\nلا يمكن التراجع. إن فتح أحدها التطبيق من جديد يُسجَّل كجهاز جديد" }[kind];
-  if (!confirm(what + " ؟")) return;
+  var n = ms.length, live = liveN(ms, kind == "stop");
+  var head = { start: "تفعيل " + n + " جهاز؟", stop: "إيقاف " + n + " جهاز؟", del: "حذف " + n + " جهاز نهائياً؟" }[kind];
+  var note = {
+    start: "يُضاف 30 يوماً إلى المدة المتبقية لكل جهاز، والمنتهي يبدأ من اليوم.",
+    stop: "يتوقف الجهاز عند الزبون فوراً، وتبقى أيامه ويمكنك إعادة تشغيله.",
+    del: "يُمحى كل ما عليها (الملاحظات والاشتراكات) ولا يمكن التراجع. إن فتح أحدها التطبيق من جديد يُسجَّل كجهاز جديد."
+  }[kind];
+  var yes = { start: "نعم، فعّل", stop: "نعم، أوقف", del: "نعم، احذف" }[kind];
+  modal('<h3 style="margin:0 0 6px">' + head + '</h3>' +
+    (kind != "start" && live ? '<div class="warn">منها <b>' + live + ' جهاز</b> له أيام متبقية، ' + (kind == "del" ? "إن حذفتها توقفت عند الزبائن فوراً." : "وسيتوقف عند الزبون فوراً.") + '</div>' : "") +
+    '<div class="meta">' + note + '</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn ' + (kind == "start" ? "go" : "pri") + '" id="bulkgo" onclick="bulkRun(\'' + kind + '\')">' + yes + '</button></div>');
+}
+function bulkRun(kind) {
+  closeModal();
+  var ms = [], k;
+  for (k in SEL) if (find(k)) ms.push(k);
+  if (!ms.length || BUSY) return;
   BUSY = true; bulkBar();
   var i = 0, running = 0, done = 0, okN = 0;
   function finish() {
     BUSY = false;
+    // when nothing is left selected the page goes back to what it was (a device that the action did not reach stays selected)
+    var left = 0, j;
+    for (j in SEL) left++;
+    if (!left) SELMODE = false;
     listD();
     say("تم: " + okN + (okN < ms.length ? " · لم ينجح: " + (ms.length - okN) + " (ما زالت محددة)" : ""));
   }

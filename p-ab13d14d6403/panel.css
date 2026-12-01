@@ -244,3 +244,6 @@ body.navopen{overflow:hidden}
 .dsdevs .more{width:100%;margin-bottom:6px}
 .modal .warn{margin:10px 0 6px;padding:10px 12px;border-radius:14px;background:#f6e3b4;color:#6b4a00;font-size:14px;line-height:1.7}
 .modal .meta{line-height:1.8}
+/* «تحديد الكل» beside the number of the devices */
+.selact{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.selrow .btn.selb{padding:7px 13px;font-size:14px;white-space:nowrap}
