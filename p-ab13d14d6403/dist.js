@@ -148,7 +148,27 @@ function dsDraw() {
   $("dssum").innerHTML = DSL.length ? '<div class="selrow"><span>' + DSL.length + ' موزع</span><span>مجموع النقاط عندهم: <b>' + money(tot) + '</b></span></div>' : "";
   DSL.forEach(function (x) { h += dsCard(x); });
   // the list could not be read (a Worker without the distributors, or one whose database has not been migrated yet)
-  $("dsl").innerHTML = h || '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>';
+  $("dsl").innerHTML = meCard() + (h || '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>');
+}
+// «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns (they are all
+// in D). The ones that he activated (isMine, in panel.js) come first, then the others (trials, new ones), the newest first in each part, drawn like
+// the devices of a distributor (the card with its buttons, its details). He has no points and no log, so the card has no buttons.
+var ME = "me";
+function meCard() {
+  var open = DSO[ME], list = D.filter(function (v) { return !v.dist; }), live = 0, h = "", n, i;
+  list.forEach(function (v) { if (v._st == "active") live++; });
+  if (open) {
+    list.sort(function (a, b) { return (isMine(a) ? 0 : 1) - (isMine(b) ? 0 : 1) || t0(b.created) - t0(a.created); });
+    n = Math.min(list.length, DSN[ME] || 10);
+    for (i = 0; i < n; i++) h += cardD(list[i]);
+    h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' + (h || '<div class="meta">لا أجهزة لك بعد.</div>') +
+      (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
+  }
+  return '<div class="card dst me" id="ds-' + ME + '"><div class="head">' +
+    '<div class="logo">' + ic("mine") + '</div>' +
+    '<div class="tap" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="dsOpen(\'' + ME + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();dsOpen(\'' + ME + '\')}">' +
+    '<div class="names"><b>أجهزتي</b><small>غير التابعة لموزع · ما فعّلته أنت يظهر أولاً</small></div><i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div></div>' +
+    '<div class="meta">' + list.length + ' جهاز (فعّال ' + live + ')</div>' + h + '</div>';
 }
 // how many of the devices of a distributor have a subscription (the devices of the seller's page are in D)
 function dsWithSubs(id) {
@@ -290,7 +310,7 @@ function dsLog(id) {
 // ---- the details of a distributor ----
 function dsOpen(id) {
   DSO[id] = !DSO[id];
-  if (DSO[id]) { DSN[id] = 10; dsLoadLog(id); }
+  if (DSO[id]) { DSN[id] = 10; if (id != ME) dsLoadLog(id); }
   dsDraw();
 }
 // the form with his data (the name, the number, the keys) is behind a button: it is not what the seller looks for
@@ -866,7 +886,20 @@ function dvDetails(d) {
   var k = "'" + d.mac + "'";
   return '<div class="det">' + subBlock("d", d) +
     '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="dvNote(' + k + ',this.value)">' +
-    '<div class="dfoot">سُجّل ' + esc(fmt(d.created)) + ' · الاشتراكات لا تستهلك نقاطاً</div></div>';
+    '<div class="dfoot">سُجّل ' + esc(fmt(d.created)) + ' · الاشتراكات لا تستهلك نقاطاً</div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn" onclick="dvPin(' + k + ')">إعادة تعيين رمز الباقات</button></div></div>';
+}
+// the customer forgot the code of his hidden packages (see pinBox in panel.js)
+function dvPin(m) {
+  var d = dvFind(m);
+  if (d) pinBox(m, d.note, "dvPinGo");
+}
+function dvPinGo(m) {
+  closeModal();
+  if (!dvFind(m)) return;
+  api("/api/dist/pinreset", "PUT", { mac: m }).then(function () {
+    say("تم: يُمسح الرمز من جهاز الزبون خلال دقائق");
+  }).catch(fail);
 }
 function dvNote(m, v) {
   var d = dvFind(m);
