@@ -50,6 +50,10 @@ button[disabled]{opacity:.5;cursor:default}
 .pick .btn{flex:1;padding:9px 4px;font-size:14px}
 .det{margin-top:8px;border-top:1px solid #cdd8f0;padding-top:2px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#1f8f4a;margin-inline-end:4px}
+.dot.off{background:#aab4cf}
+.meta .lv{color:#1f8f4a}
+.ctry{white-space:nowrap}
+.meta .tag{white-space:nowrap}
 .tag{background:#c4121c;color:#fff;border-radius:8px;padding:1px 6px;font-size:11px}
 .bulk{display:none;position:fixed;left:0;right:0;bottom:0;background:#1b2440;color:#fff;padding:10px 12px;gap:6px;flex-wrap:wrap;align-items:center;z-index:5}
 .bulk .btn{padding:9px 12px;font-size:14px}

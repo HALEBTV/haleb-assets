@@ -447,18 +447,19 @@ function devMatch(d, toks, withOwner) {
   return true;
 }
 // the filters of the lists (the chips): the same on the seller's page and on the page of a distributor
-var CHIPS = [["all", "الكل"], ["active", "فعّال"], ["expired", "منتهٍ"], ["stopped", "موقوف"], ["waiting", "بانتظار التفعيل"], ["new", "جديد"], ["subs", "لها اشتراك"]];
+var CHIPS = [["all", "الكل"], ["online", "متصل الآن"], ["active", "فعّال"], ["expired", "منتهٍ"], ["stopped", "موقوف"], ["waiting", "بانتظار التفعيل"], ["new", "جديد"], ["subs", "لها اشتراك"]];
 function passFilter(d, f) {
   if (f == "all") return true;
   if (f == "new") return isNew(d);
   if (f == "subs") return d.playlists.length > 0;
   if (f == "soon") return isSoon(d);
   if (f == "fresh") return isFresh(d);
+  if (f == "online") return isOnline(d);
   return d._st == f;
 }
 function countsOf(list) {
-  var c = { all: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0, subs: 0 };
-  list.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; if (d.playlists.length) c.subs++; });
+  var c = { all: 0, online: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0, subs: 0 };
+  list.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; if (d.playlists.length) c.subs++; if (isOnline(d)) c.online++; });
   return c;
 }
 

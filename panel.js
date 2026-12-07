@@ -367,6 +367,7 @@ function prep(d) {
   d.key = d.key || "";
   d.note = d.note || "";
   d.dist = d.dist || "";
+  d.country = d.country || "";
   d.playlists = d.playlists || [];
   d._st = stOf(d);
   return d;
@@ -381,7 +382,7 @@ function mergeD(list) {
     if (!validMac(n.mac)) continue;
     var o = old[n.mac];
     if (o && o._busy) { o.last_seen = n.last_seen; o.key = n.key || o.key; out.push(o); continue; }
-    if (o) { n._open = o._open; }
+    if (o) { n._open = o._open; n._pick = o._pick; }
     out.push(prep(n));
   }
   D = out;
@@ -407,6 +408,34 @@ function fmt(iso) {
 }
 function daysLeft(d) { return Math.ceil((Date.parse(d.expiry) - Date.now()) / DAY); }
 
+// ---- connected now, and from which country ---------------------------------------------------------------------
+// The app asks the server every 3 minutes while it is in front (every minute when the device waits for the seller), and the server
+// writes the time of that question as «آخر ظهور» (at most once a minute). So a device is «متصل الآن» when that time is not older than
+// five minutes: a device whose app is closed, in the background or without a line is «غير متصل». The list is read again every
+// two minutes while it is on the screen (see keepFresh), so that this is true now and not as of when the page was opened.
+var ONLINE = 5 * 60000;
+function isOnline(d) {
+  var t = Date.parse(d.last_seen);
+  return t == t && Date.now() - t < ONLINE;
+}
+// the country that the server saw the app in (two capital letters, "" when it does not know): its flag and its name in Arabic.
+// A browser that has no names of countries shows the code, one that has no flags shows the two letters.
+var RN = null;
+function placeOf(d) {
+  var c = d.country;
+  if (!/^[A-Z]{2}$/.test(c || "")) return "";
+  var name = c, flag = "";
+  try { RN = RN || new Intl.DisplayNames(["ar"], { type: "region" }); name = RN.of(c) || c; } catch (e) { name = c; }
+  try { flag = String.fromCodePoint(0x1F1E6 + c.charCodeAt(0) - 65, 0x1F1E6 + c.charCodeAt(1) - 65) + " "; } catch (e) { flag = ""; }
+  return '<span class="ctry" title="' + c + '">' + flag + esc(name) + '</span>';
+}
+// the line of a card: «متصل الآن» or «غير متصل · آخر ظهور منذ …», then the country
+function seenOf(d) {
+  var p = placeOf(d);
+  return (isOnline(d) ? '<span class="dot"></span><b class="lv">متصل الآن</b>'
+    : '<span class="dot off"></span>غير متصل · ' + (d.last_seen ? "آخر ظهور " + ago(d.last_seen) : "لم يظهر بعد")) + (p ? " · " + p : "");
+}
+
 function pillOf(d, soon) {
   var s = d._st;
   if (s == "active") { var n = daysLeft(d); return '<span class="pill' + (soon && n <= 7 ? " wait" : "") + '">فعّال · ' + n + ' يوم</span>'; }
@@ -416,8 +445,7 @@ function pillOf(d, soon) {
   return '<span class="pill off">منتهٍ' + (gone >= 1 ? " منذ " + gone + " يوم" : "") + '</span>';
 }
 function metaOf(d) {
-  var p = [], rec = d.last_seen && Date.now() - Date.parse(d.last_seen) < 600000;
-  p.push((rec ? '<span class="dot"></span>' : "") + "آخر ظهور: " + ago(d.last_seen));
+  var p = [seenOf(d)];
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   // the seller sees whose device it is (a distributor's page has only his own devices, and no such field)
@@ -425,9 +453,9 @@ function metaOf(d) {
   if (isNew(d)) p.push('<span class="tag">جديد</span>');
   return p.join(" · ");
 }
-// the same for the seller's page: what needs a look; when it was seen last is in the details
+// the same for the seller's page: whether it is connected now and where from, then what needs a look
 function metaA(d) {
-  var p = [];
+  var p = [seenOf(d)];
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   if (T == TAB_NEW) p.push("سُجّل " + ago(d.created));
@@ -519,7 +547,7 @@ function counts() {
   return c;
 }
 // the filters of the seller's list: the chips (the same one is highlighted until another is chosen), and the rarer ones in «خيارات»
-var ACHIPS = [["all", "الكل"], ["active", "فعّال"], ["soon", "ينتهي قريباً"], ["expired", "منتهٍ"], ["waiting", "بانتظار التفعيل"]];
+var ACHIPS = [["all", "الكل"], ["online", "متصل الآن"], ["active", "فعّال"], ["soon", "ينتهي قريباً"], ["expired", "منتهٍ"], ["waiting", "بانتظار التفعيل"]];
 var AMORE = [["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"]];
 function chipBtn(c, cn, q) {
   return '<button class="chip' + (!q && DF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
@@ -575,7 +603,7 @@ function viewRedraw() { if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw
 
 // what the lists show of the devices, as one text (to see whether a refresh brought anything)
 function sigD() {
-  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0].join("|"); }).join("\n");
+  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country].join("|"); }).join("\n");
 }
 function reloadD(quiet) {
   var b = $("dref");
@@ -924,4 +952,25 @@ function saveC() {
 }
 
 shell();
+// ---- «متصل الآن» must be true now ---------------------------------------------------------------------------------------
+// While a list of devices is on the screen of a page that is in front, it is read again every two minutes: a device that comes and
+// goes is seen to, and nothing is redrawn when nothing changed (the seller's list: sigD; the distributor's list is always drawn).
+// Nothing is read while the page is hidden, while a change is being saved, or while a box inside the list is being typed in.
+function typing() {
+  var a = document.activeElement;
+  if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
+  var ids = ["dlist", "dopts", "dvlist"];
+  for (var i = 0; i < ids.length; i++) { var e = $(ids[i]); if (e && e.contains(a)) return true; }
+  return false;
+}
+function keepFresh() {
+  if (document.hidden || BUSY || typing()) return;
+  if (ROLE == "dist") {
+    if (DK && DVLOAD && !DVBUSY && $("dvlist") && Date.now() - DVLOAD > 100000) distLoad(true);
+  } else if (PW && isDevPage() && DLOAD && Date.now() - DLOAD > 100000) {
+    reloadD(true);
+  }
+}
+setInterval(keepFresh, 30000);
+
 if (ROLE == "dist") { if (DK) distLoad(); } else if (PW) loadAll();
