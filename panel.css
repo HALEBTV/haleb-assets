@@ -251,3 +251,13 @@ body.navopen{overflow:hidden}
 /* «تحديد الكل» beside the number of the devices */
 .selact{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
 .selrow .btn.selb{padding:7px 13px;font-size:14px;white-space:nowrap}
+.tag.subtag{background:#0f7b5f}
+.msgnow{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff6e0;border:1px solid #f0d58a;color:#5a4300;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.msgnow b{display:block;margin-bottom:2px}
+.subnow{margin-top:8px;font-size:13px}
+#msgtext{min-height:110px}
+.fbst{letter-spacing:1px;font-size:15px;color:#c9d0de;white-space:nowrap}
+.fbst .on{color:#f5b301}
+.pill.fbpill{background:#fff8e1}
+.msgnow.fbtext{background:#f4f7fd;border-color:#d7e0f2;color:#1b2440}
+.chip.fbavg{cursor:default}

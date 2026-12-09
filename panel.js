@@ -11,12 +11,13 @@ var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 2;
 // The menu has five entries: the new devices (the page that opens first), the distributors, the expired devices, the message to
 // the users, and «المزيد», which leads to the pages that are not needed every day (SETP). The menu keeps «المزيد» lit while one of
 // them is open. The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11;
 var NAV = [
   [TAB_NEW, "أجهزة جديدة", "newdev"],
   [TAB_DIST, "الموزعون", "users"],
   [TAB_EXP, "الأجهزة المنتهية", "clock"],
   [TAB_MSG, "رسالة لكل المستخدمين", "chat"],
+  [TAB_FB, "آراء الزبائن", "star"],
   [TAB_SET, "المزيد", "more"]
 ];
 // the pages that «المزيد» leads to: [id, name, what is in it, icon]
@@ -46,6 +47,7 @@ var IC = {
   mine: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4M9 11l2 2 4-4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
 };
 function ic(n) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -159,7 +161,7 @@ function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_E
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
   if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
-  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
@@ -459,6 +461,9 @@ function metaA(d) {
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   if (T == TAB_NEW) p.push("سُجّل " + ago(d.created));
+  // the subscription that the app says it plays (v34): the package and the user name
+  if (d.sub && d.sub.pk) p.push('<span class="tag subtag" title="الاشتراك الذي يعمل عليه">📺 ' + esc(d.sub.pk) + (d.sub.pu ? " · " + esc(d.sub.pu) : "") + '</span>');
+  if (d.msg && d.msg.text) p.push('<span class="tag dtag" title="له رسالة منك">✉ رسالة</span>');
   // inside the list of a distributor every device is his: his name is not said on every card
   if (d.dist && T != TAB_DIST) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
   if (isNew(d) && T != TAB_NEW) p.push('<span class="tag">جديد</span>');
@@ -487,7 +492,7 @@ function detailsOf(d) {
   var k = "'" + d.mac + "'", st = d._st, b = d._busy ? " disabled" : "";
   var sbtn = st == "active" ? '<button class="btn stop" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>'
     : (st == "stopped" ? '<button class="btn go" onclick="startD(' + k + ')"' + b + '>إعادة تشغيل الجهاز</button>' : "");
-  return '<div class="det">' + subBlock("a", d) +
+  return '<div class="det">' + subBlock("a", d) + subNow(d) + msgNow(d) +
     '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="saveNote(' + k + ',this.value)">' +
     '<label>انتهاء التفعيل: يُحفظ عند اختيار التاريخ</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)">' +
     (DSOK ? distPick(d) : "") +
@@ -500,6 +505,7 @@ function cardD(d, extra) {
   else if (s == "stopped") acts = '<button class="btn go" onclick="startD(' + k + ')"' + b + '>تفعيل</button>';
   else acts = '<button class="btn go" onclick="pickD(' + k + ')"' + b + '>تفعيل</button>';
   acts += '<button class="btn" onclick="subOpen(\'a\',' + k + ')"' + b + '>+ اشتراك</button>';
+  if (msgOk()) acts += '<button class="btn" onclick="msgOpen([' + k + '])"' + b + '>✉ رسالة</button>';
   // the name of the device opens its details (there is no button for that)
   return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
     (SELMODE && isDevPage() ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
@@ -603,7 +609,7 @@ function viewRedraw() { if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw
 
 // what the lists show of the devices, as one text (to see whether a refresh brought anything)
 function sigD() {
-  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country].join("|"); }).join("\n");
+  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country, d.sub ? d.sub.pk + "/" + d.sub.pu + "/" + d.sub.pe : "", d.msg ? d.msg.id : ""].join("|"); }).join("\n");
 }
 function reloadD(quiet) {
   var b = $("dref");
@@ -821,6 +827,7 @@ function bulkBar() {
   e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
     '<button class="btn go" onclick="bulk(\'start\')"' + (BUSY ? " disabled" : "") + '>تفعيل +30 يوم</button>' +
     '<button class="btn" onclick="bulk(\'stop\')"' + (BUSY ? " disabled" : "") + '>إيقاف</button>' +
+    (msgOk() ? '<button class="btn" onclick="msgSel()"' + (BUSY ? " disabled" : "") + '>✉ رسالة</button>' : "") +
     '<button class="btn x" onclick="bulk(\'del\')"' + (BUSY ? " disabled" : "") + '>حذف</button>' +
     '<button class="btn" onclick="clearSel()">إلغاء</button>' : "";
 }
@@ -890,6 +897,141 @@ function bulkRun(kind) {
     }
   }
   next();
+}
+
+// ---- the subscription in use and the messages to devices (v34) ---------------------------------------------
+// The Worker v34 gives every device "sub" (what the app says it plays) and "msg" (the message waiting for it); an older Worker gives
+// neither, and then the panel shows no message button.
+function msgOk() { for (var i = 0; i < D.length; i++) if ("sub" in D[i]) return true; return false; }
+function dayOf(ms) { var t = new Date(Number(ms)); return isNaN(t.getTime()) || Number(ms) <= 0 ? "" : t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()); }
+function subNow(d) {
+  if (!d.sub || !d.sub.pk) return "";
+  var end = dayOf(d.sub.pe);
+  return '<div class="subnow">📺 <b>الاشتراك الذي يعمل عليه:</b> ' + esc(d.sub.pk) + (d.sub.pu ? " · المستخدم <b class=\"mono\">" + esc(d.sub.pu) + "</b>" : "") +
+    (end ? " · ينتهي " + end : "") + (d.sub.at ? ' <small class="hint">(منذ ' + esc(ago(d.sub.at)) + ')</small>' : "") + '</div>';
+}
+function msgNow(d) {
+  if (!d.msg || !d.msg.text) return "";
+  return '<div class="msgnow"><b>✉ رسالتك لهذا الجهاز (أُرسلت ' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(d.msg.text) +
+    '<div class="row" style="margin-top:6px"><button class="btn sm" onclick="msgClear([\'' + d.mac + '\'])">حذف الرسالة</button></div></div>';
+}
+// the box of a message: to one device (from its card) or to the devices that are selected
+var MSGTO = [];
+function msgOpen(ms) {
+  MSGTO = ms.slice();
+  var one = MSGTO.length == 1 ? find(MSGTO[0]) : null;
+  modal('<h3 style="margin:0 0 6px">رسالة إلى ' + (one ? esc(one.note || one.mac) : MSGTO.length + " جهاز") + '</h3>' +
+    '<div class="meta">تظهر للزبون داخل التطبيق مرة واحدة مع زر «تمام»: فوراً إن كان التطبيق مفتوحاً (خلال دقائق)، وإلا عند فتحه.</div>' +
+    '<textarea id="msgtext" maxlength="1000" placeholder="اكتب الرسالة..."></textarea>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="msgSend()">إرسال</button></div>');
+  var t = $("msgtext"); if (t) t.focus();
+}
+function msgSel() {
+  var ms = [], k;
+  for (k in SEL) if (find(k)) ms.push(k);
+  if (ms.length) msgOpen(ms);
+}
+function msgPut(ms, text) {
+  return api("/api/admin/message", "PUT", { macs: ms, text: text }).then(function (r) {
+    var v = r && r.id ? { id: r.id, text: text } : null;
+    ms.forEach(function (m) { var d = find(m); if (d) d.msg = v; });
+    return r;
+  });
+}
+function msgSend() {
+  var t = $("msgtext"), text = t ? t.value.trim() : "";
+  if (!text) { say("اكتب الرسالة أولاً"); return; }
+  var b = $("msggo"); if (b) b.disabled = true;
+  msgPut(MSGTO, text).then(function (r) {
+    closeModal();
+    if (MSGTO.length > 1) { SEL = {}; SELMODE = false; }
+    listD();
+    say("تم إرسال الرسالة إلى " + ((r && r.changed) || 0) + " جهاز");
+  }).catch(function (e) {
+    if (b) b.disabled = false;
+    if (e && e.message === "503") say("الرسائل غير مفعّلة بعد على الخادم"); else fail(e);
+  });
+}
+function msgClear(ms) {
+  msgPut(ms, "").then(function () { listD(); say("تم حذف الرسالة"); }).catch(fail);
+}
+
+// ---- the customers' notes and ratings (v34) -----------------------------------------------------------------
+// The app sends them (Settings → «ملاحظات وتقييم»); here they are listed, newest first. «رد» sends a message to that device (it shows
+// in the app once, like every message) and keeps the reply beside the note.
+var FB = [], FBQ = "all", FBLOAD = false;
+function starsOf(n) {
+  var h = "";
+  for (var i = 1; i <= 5; i++) h += '<span class="' + (i <= n ? "on" : "") + '">★</span>';
+  return '<span class="fbst" title="' + n + ' من 5">' + h + '</span>';
+}
+function rFb() {
+  $("view").innerHTML = '<div id="fbbar"></div><div id="fblist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  api("/api/admin/feedback").then(function (l) {
+    FB = Array.isArray(l) ? l : []; FBLOAD = true;
+    if (T == TAB_FB) listFb();
+  }).catch(function (e) {
+    if (T != TAB_FB) return;
+    $("fblist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function listFb() {
+  var all = FB.length, fresh = 0, sum = 0, rated = 0;
+  FB.forEach(function (f) { if (!f.seen) fresh++; if (f.stars) { sum += f.stars; rated++; } });
+  var chip = function (q, label) { return '<button type="button" class="chip' + (FBQ == q ? " on" : "") + '" onclick="FBQ=\'' + q + '\';listFb()">' + label + '</button>'; };
+  $("fbbar").innerHTML = '<div class="chips">' + chip("all", "الكل <b>" + all + "</b>") + chip("new", "جديد <b>" + fresh + "</b>") +
+    (rated ? '<span class="chip fbavg">متوسط التقييم <b>' + (Math.round(sum / rated * 10) / 10) + '</b> <span class="fbst"><span class="on">★</span></span></span>' : "") + '</div>';
+  var l = FB.filter(function (f) { return FBQ != "new" || !f.seen; });
+  if (!l.length) { $("fblist").innerHTML = '<div class="card"><small class="hint">' + (all ? "لا يوجد جديد." : "لم تصل أي ملاحظة بعد.") + '</small></div>'; return; }
+  $("fblist").innerHTML = l.map(function (f) {
+    var d = find(f.mac) || {}, note = f.note || d.note || "", place = placeOf({ country: f.country || d.country || "" });
+    var sub = f.pk || (d.sub && d.sub.pk) || "";
+    var meta = [esc(ago(f.created))];
+    if (place) meta.push(place);
+    if (sub) meta.push('<span class="tag subtag">📺 ' + esc(sub) + (d.sub && d.sub.pu && d.sub.pk == sub ? " · " + esc(d.sub.pu) : "") + '</span>');
+    if (!f.seen) meta.push('<span class="tag">جديد</span>');
+    return '<div class="card dev fb" id="fb-' + f.id + '"><div class="head"><div class="tap"><div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
+      (f.stars ? '<span class="pill fbpill">' + starsOf(f.stars) + '</span>' : "") + '</div></div>' +
+      '<div class="meta">' + meta.join(" · ") + '</div>' +
+      (f.text ? '<div class="msgnow fbtext">' + esc(f.text) + '</div>' : "") +
+      (f.reply ? '<div class="meta" style="margin-top:6px">↩ رددت عليه: «' + esc(f.reply) + '»</div>' : "") +
+      '<div class="acts"><button class="btn go" onclick="fbReply(' + f.id + ')">↩ رد</button>' +
+      (f.seen ? "" : '<button class="btn" onclick="fbSeen(' + f.id + ')">✓ تمت القراءة</button>') +
+      '<button class="btn x" onclick="fbDel(' + f.id + ')">حذف</button></div></div>';
+  }).join("");
+}
+function fbOf(id) { for (var i = 0; i < FB.length; i++) if (FB[i].id == id) return FB[i]; return null; }
+function fbSeen(id) {
+  api("/api/admin/feedback", "PUT", { id: id, seen: true }).then(function () { var f = fbOf(id); if (f) f.seen = true; listFb(); }).catch(fail);
+}
+function fbDel(id) {
+  if (!confirm("حذف هذه الملاحظة؟")) return;
+  api("/api/admin/feedback?id=" + id, "DELETE").then(function () { FB = FB.filter(function (f) { return f.id != id; }); listFb(); say("تم الحذف"); }).catch(fail);
+}
+var FBTO = 0;
+function fbReply(id) {
+  var f = fbOf(id); if (!f) return;
+  FBTO = id;
+  modal('<h3 style="margin:0 0 6px">رد على ' + esc(f.note || f.mac) + '</h3>' +
+    (f.text ? '<div class="msgnow fbtext" style="margin:0 0 8px">' + esc(f.text) + '</div>' : "") +
+    '<div class="meta">يصله الرد داخل التطبيق مرة واحدة مع زر «تمام».</div>' +
+    '<textarea id="msgtext" maxlength="1000" placeholder="اكتب الرد..."></textarea>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="fbSend()">إرسال الرد</button></div>');
+  var t = $("msgtext"); if (t) t.focus();
+}
+function fbSend() {
+  var f = fbOf(FBTO), t = $("msgtext"), text = t ? t.value.trim() : "";
+  if (!f) return;
+  if (!text) { say("اكتب الرد أولاً"); return; }
+  var b = $("msggo"); if (b) b.disabled = true;
+  msgPut([f.mac], text).then(function () {
+    return api("/api/admin/feedback", "PUT", { id: f.id, reply: text, seen: true });
+  }).then(function () {
+    f.reply = text; f.seen = true; closeModal(); listFb(); say("تم إرسال الرد");
+  }).catch(function (e) {
+    if (b) b.disabled = false;
+    if (e && e.message === "503") say("الرسائل غير مفعّلة بعد على الخادم"); else fail(e);
+  });
 }
 
 // ---- the settings ------------------------------------------------------------------------------------------
