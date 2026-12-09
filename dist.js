@@ -658,6 +658,8 @@ function subSave(w, m) {
   subRedraw(w, m);
   subPut(w, d, list).then(function () {
     d._busy = false; d.playlists = list; delete SUBF[m];
+    // the seller gave a subscription: the server marks the device as his (v35)
+    if (w != "d" && list.length) d.mine = true;
     subRedraw(w, m);
     say(was ? "تم تحديث الاشتراك في مكانه" : "تمت إضافة الاشتراك");
   }).catch(function (er) {

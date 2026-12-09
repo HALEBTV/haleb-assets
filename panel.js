@@ -363,7 +363,13 @@ function isFresh(d) { return d._st == "waiting" || (d._st != "stopped" && isNew(
 // «أجهزتي» (the first card of «الموزعون») has the devices that no distributor owns and that the seller activated for more than two months: the end
 // of the device is more than 60 days after the longest free trial, counted from the registration (so a trial, a month or two of activation are not
 // enough, three months and more are). The server does not record who activated a device, nor for how long: this is a judgment on its dates.
-function isMine(d) { return !d.dist && Date.parse(d.expiry) - Date.parse(d.created) > (trialCap() + 60) * DAY; }
+// Since v35 the server also says "mine": the seller extended the device or gave it a subscription in the panel at least once (the owner,
+// 2026-12-09: «اي جهاز اقوم بتمديده او اضافة قائمة ولو حذفتها اضافه الى اجهزتي اذا لم يكن لموزع آخر»); a device that has a
+// subscription now counts too (what was done before v35 is not recorded).
+function isMine(d) {
+  if (d.dist) return false;
+  return d.mine === true || d.playlists.length > 0 || Date.parse(d.expiry) - Date.parse(d.created) > (trialCap() + 60) * DAY;
+}
 function prep(d) {
   d.active = d.active !== false;
   d.key = d.key || "";
@@ -609,7 +615,7 @@ function viewRedraw() { if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw
 
 // what the lists show of the devices, as one text (to see whether a refresh brought anything)
 function sigD() {
-  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country, d.sub ? d.sub.pk + "/" + d.sub.pu + "/" + d.sub.pe : "", d.msg ? d.msg.id : ""].join("|"); }).join("\n");
+  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.mine ? 1 : 0, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country, d.sub ? d.sub.pk + "/" + d.sub.pu + "/" + d.sub.pe : "", d.msg ? d.msg.id : ""].join("|"); }).join("\n");
 }
 function reloadD(quiet) {
   var b = $("dref");
@@ -646,6 +652,8 @@ function quick(d, change, msg, send, then) {
   d._busy = true; d._pick = false; d._st = stOf(d);
   viewRedraw();
   api("/api/admin/devices", "PUT", body(d, send)).then(function () {
+    // a later end: the server marks the device as the seller's (v35); the list here knows it at once
+    if (send && send.exp && t0(d.expiry) > t0(o.expiry)) d.mine = true;
     d._busy = false; viewRedraw(); say(typeof msg == "function" ? msg() : msg);
     if (then) then();
   }).catch(function (e) {
