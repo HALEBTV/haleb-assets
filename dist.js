@@ -787,6 +787,7 @@ function dvHead() {
     '<div class="bal"><span>رصيدك</span><b id="dvbal">' + money(me.points) + '</b><span>' + (me.points >= 3 && me.points <= 10 ? "نقاط" : "نقطة") + '</span></div>' +
     '<div class="meta">' + dvPrices() + '</div>' +
     '<div class="meta">رقم واتساب الظاهر في الـQR لزبائنك: <span class="mono">+' + esc(me.phone) + '</span></div>' +
+    (me.code ? '<div class="meta">رمزك للزبائن (يكتبه الزبون في التطبيق: الإعدادات ← الحساب ← رمز الموزع، فيظهر جهازه عندك تلقائياً): <b class="mono" style="font-size:16px">' + esc(me.code) + '</b> <button class="lnk" onclick="copyText(DVM.code)">نسخ</button></div>' : '') +
     '<div class="meta">رابط تحميل التطبيق لزبائنك: <span class="mono">' + esc(GETURL.replace(/^https?:\/\//, "")) + '</span> <button class="lnk" onclick="copyText(GETURL)">نسخ</button></div>';
 }
 function dvLogBox() {
@@ -931,7 +932,7 @@ function dvAddForm(pre) {
     '<small class="hint">المفتاح مطلوب إن كان الزبون قد فتح التطبيق من قبل. لجهاز جديد لم يفتح التطبيق بعد يمكن تركه فارغاً.</small>' +
     '<label>اسم الزبون (اختياري)</label><input type="text" id="dvn">' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" onclick="dvAdd()">إضافة</button><button class="btn" onclick="dvToggleAdd()">إلغاء</button></div>' +
-    '<small class="hint">بدل ذلك يمكن للزبون كتابة رمزك في التطبيق (الإعدادات ← رمز الموزع) فيظهر جهازه هنا تلقائياً.</small></div>';
+    '<small class="hint">بدل ذلك يمكن للزبون كتابة رمزك في التطبيق (الإعدادات ← الحساب ← رمز الموزع) فيظهر جهازه هنا تلقائياً.</small></div>';
 }
 function dvToggleAdd(pre, force) {
   DVADD = force ? true : !DVADD;
