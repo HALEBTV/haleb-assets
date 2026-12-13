@@ -153,24 +153,34 @@ function dsDraw() {
 // «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns and that he
 // activated for more than two months (isMine, in panel.js; they are all in D), the newest first, drawn like the devices of a distributor (the card
 // with its buttons, its details). He has no points and no log, so the card has no buttons. The other devices are on the other pages.
-var ME = "me", MEQ = "";
+var ME = "me", MEQ = "", MEF = "all";
+// the owner, 2026-12-13 (later): the device connected now first, then the one seen last; chips: الكل / متصل الآن / باسم واشتراك
+var MECH = [["all", "الكل"], ["online", "متصل الآن"], ["named", "باسم واشتراك"]];
 // the owner, 2026-12-13: the devices that have a saved name and a subscription come first (then the others, the newest first in each
 // group), and a search box looks in the name, the subscription (its server, its user, the package the app plays) and the MAC
 function meRank(d) { return d.note && (d.playlists.length || (d.sub && d.sub.pk)) ? 0 : 1; }
+function meKeep(d, f) { return f == "online" ? isOnline(d) : (f == "named" ? meRank(d) == 0 : true); }
 function meList() {
   var toks = qTokens(MEQ);
-  return D.filter(function (d) { return isMine(d) && devMatch(d, toks, false); }).sort(function (a, b) {
-    return meRank(a) - meRank(b) || t0(b.created) - t0(a.created);
+  return D.filter(function (d) { return isMine(d) && devMatch(d, toks, false) && meKeep(d, MEF); }).sort(function (a, b) {
+    return (isOnline(b) ? 1 : 0) - (isOnline(a) ? 1 : 0) || t0(b.last_seen) - t0(a.last_seen) || t0(b.created) - t0(a.created);
   });
+}
+function meChips() {
+  var all = D.filter(isMine);
+  return MECH.map(function (c) {
+    var n = all.filter(function (d) { return meKeep(d, c[0]); }).length;
+    return '<button class="chip' + (MEF == c[0] ? " on" : "") + '" onclick="MEF=\'' + c[0] + '\';DSN[ME]=10;meFind()">' + c[1] + ' <b>' + n + '</b></button>';
+  }).join("");
 }
 function meRows() {
   var list = meList(), n = Math.min(list.length, DSN[ME] || 10), h = "", i;
   for (i = 0; i < n; i++) h += cardD(list[i]);
-  return (h || '<div class="meta">' + (MEQ.trim() ? "لا يوجد جهاز يطابق البحث." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
+  return (h || '<div class="meta">' + (MEQ.trim() || MEF != "all" ? "لا يوجد جهاز هنا." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';meFind()">عرض المزيد (' + (list.length - n) + ')</button>' : "");
 }
 // typing redraws only the list, so the box keeps the cursor
-function meFind() { var e = $("melist"); if (e) e.innerHTML = meRows(); }
+function meFind() { var e = $("melist"), c = $("mechips"); if (e) e.innerHTML = meRows(); if (c) c.innerHTML = meChips(); }
 function meCard() {
   var open = DSO[ME], list = D.filter(isMine), live = 0, h = "";
   list.forEach(function (v) { if (v._st == "active") live++; });
@@ -178,6 +188,7 @@ function meCard() {
     h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' +
       '<div class="bar" style="margin:8px 0"><input type="text" id="meq" placeholder="ابحث: اسم الزبون، نوع الاشتراك، الماك..." value="' + esc(MEQ) +
       '" oninput="MEQ=this.value;DSN[ME]=10;meFind()" style="width:100%"></div>' +
+      '<div class="chips" id="mechips">' + meChips() + '</div>' +
       '<div id="melist">' + meRows() + '</div></div>';
   }
   return '<div class="card dst me" id="ds-' + ME + '"><div class="head">' +
