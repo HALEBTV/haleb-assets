@@ -361,12 +361,14 @@ function dsEd(id, k, v) {
 function mLabel(m) { return m == 12 ? "سنة" : (m == 1 ? "شهر" : (m == 2 ? "شهران" : (m >= 3 && m <= 10 ? m + " أشهر" : m + " شهراً"))); }
 // the devices of a distributor: the ones that he activated last first, each as the card of the seller's page, with a line that
 // says what he did (from the log of his points)
+var DSS = {};
+var SORTS_DS = [["act", "آخر تفعيل من الموزع"]];
 function dsDevs(x) {
-  var list = D.filter(function (v) { return v.dist === x.id; }), last = {}, cnt = {}, i;
+  var list = D.filter(function (v) { return v.dist === x.id; }), last = {}, cnt = {}, i, how = DSS[x.id] || "act";
   (DSLG[x.id] || []).forEach(function (lg) {
     if (lg.kind == "activate" && lg.mac) { if (!last[lg.mac]) last[lg.mac] = lg; cnt[lg.mac] = (cnt[lg.mac] || 0) + 1; }
   });
-  list.sort(function (a, b) {
+  list.sort(how != "act" && CMP[how] ? function (a, b) { return CMP[how](a, b) || t0(b.created) - t0(a.created); } : function (a, b) {
     var p = last[a.mac] ? t0(last[a.mac].ts) : 0, q = last[b.mac] ? t0(last[b.mac].ts) : 0;
     return q - p || t0(b.created) - t0(a.created);
   });
@@ -375,7 +377,8 @@ function dsDevs(x) {
     var lg = last[list[i].mac];
     h += cardD(list[i], lg ? 'فعّلها الموزع: <b>' + mLabel(lg.months) + '</b> · ' + ago(lg.ts) + (cnt[list[i].mac] > 1 ? ' · ' + cnt[list[i].mac] + ' مرات' : '') : "");
   }
-  return '<div class="dsdevs"><b>أجهزة الموزع (' + list.length + ')</b>' + (h || '<div class="meta">لا أجهزة له بعد.</div>') +
+  return '<div class="dsdevs"><b>أجهزة الموزع (' + list.length + ')</b>' +
+    (list.length > 1 ? sortSel("dss-" + x.id, how, "DSS[\'" + x.id + "\']=this.value;dsDraw()", SORTS_DS.concat(SORTS_DV)) : "") + (h || '<div class="meta">لا أجهزة له بعد.</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + x.id + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
 }
 function dsDetails(x) {
@@ -803,6 +806,7 @@ function dvDraw() {
       '<div class="bar"><input type="text" id="dvq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DVQ) + '" oninput="DVQ=this.value;DVSHOW=50;dvList()">' +
       '<button class="btn pri sm" id="dvaddb" onclick="dvToggleAdd()">+ جهاز</button></div>' +
       '<div id="dvadd">' + (DVADD ? dvAddForm() : "") + '</div>' +
+      sortSel("dvs", DVS, "DVS=this.value;DVSHOW=50;dvList()", SORTS_DV) +
       '<div class="chips" id="dvchips"></div><div id="dvinfo"></div><div id="dvlist"></div><div id="dvmore"></div>' +
       '<div class="card" id="dvlog"></div>';
   }
@@ -832,8 +836,9 @@ function dvView() {
     else if (!passFilter(d, DVF)) return;
     out.push(d);
   });
-  return out.sort(function (a, b) { return t0(b.created) - t0(a.created); });
+  return out.sort(function (a, b) { return CMP[DVS](a, b) || t0(b.created) - t0(a.created); });
 }
+var DVS = "new";
 function dvList() {
   if (!$("dvlist")) return;
   var q = DVQ.trim(), cn = countsOf(DVL), v = dvView(), n = Math.min(v.length, DVSHOW), h = "", i;

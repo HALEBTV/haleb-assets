@@ -319,9 +319,13 @@ var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DD
 var SEL = {};
 // the owner, 2026-12-13: a drop-down «ترتيب حسب» in sight, like the Shamna panel
 var SORTS = [["new", "الترتيب الافتراضي (الأحدث تسجيلاً)"], ["online", "حالة الاتصال (المتصل أولاً)"], ["seen", "آخر ظهور"], ["exp", "تاريخ الانتهاء (الأقرب)"], ["left", "الأيام المتبقية (الأكثر)"], ["dist", "الموزع"], ["mac", "الماك"]];
-function sortSel(id, cur, js) {
+// the owner, 2026-12-13 (later): «ترتيب حسب» everywhere, for him and for the distributors
+var SORTS_EXP = [["gone", "انتهى مؤخراً"]].concat(SORTS);
+var SORTS_DV = SORTS.filter(function (x) { return x[0] != "dist"; });
+var DSNEW = "new", DSEXP = "gone";
+function sortSel(id, cur, js, list) {
   return '<div class="sortrow"><label for="' + id + '">ترتيب حسب</label><select id="' + id + '" onchange="' + js + '">' +
-    SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (cur == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("") + '</select></div>';
+    (list || SORTS).map(function (x) { return '<option value="' + x[0] + '"' + (cur == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("") + '</select></div>';
 }
 var LENGTHS = [[30, "30 يوم"], [90, "3 أشهر"], [180, "6 أشهر"], [365, "سنة"]];
 
@@ -561,7 +565,7 @@ function viewD() {
     else if (!passFilter(d, f) || (T == TAB_DEV && !inOwner(d))) continue;
     out.push(d);
   }
-  return out.sort(T == TAB_NEW ? CMP["new"] : (T == TAB_EXP ? CMP.gone : CMP[DS]));
+  return out.sort(T == TAB_NEW ? CMP[DSNEW] : (T == TAB_EXP ? CMP[DSEXP] : CMP[DS]));
 }
 // «ينتهي قريباً»: it works and its time ends within a week
 var SOON = 7 * DAY;
@@ -598,7 +602,9 @@ function rD() {
   $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
     '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
     '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
-    (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") : "") +
+    (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") :
+      T == TAB_NEW ? sortSel("ds", DSNEW, "DSNEW=this.value;DSHOW=50;listD()") :
+      T == TAB_EXP ? sortSel("ds", DSEXP, "DSEXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
     '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
 }
