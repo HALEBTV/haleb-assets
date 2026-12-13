@@ -524,6 +524,16 @@ function plSrvName(id) {
   for (var i = 0; i < l.length; i++) if (String(l[i].id) === String(id)) return l[i].nameAr || l[i].nameEn || "";
   return "";
 }
+// the user name and password of a subscription: typed (a server), or read from an M3U link (username=..&password=.., or
+// /get/user/pass, /live/user/pass/...). null when there are none.
+function plCreds(p) {
+  if (!p) return null;
+  if (isSrv(p)) return p.user && p.pass ? { u: String(p.user).trim(), p: String(p.pass).trim() } : null;
+  var l = String(p.url || ""), q = /[?&]username=([^&#]+)/i.exec(l), w = /[?&]password=([^&#]+)/i.exec(l);
+  var dec = function (x) { try { return decodeURIComponent(x.replace(/\+/g, " ")).trim(); } catch (er) { return x.trim(); } };
+  if (q && w) return { u: dec(q[1]), p: dec(w[1]) };
+  return null;
+}
 function isSrv(p) { return !!p && p.server != null && String(p.server) !== ""; }
 function subDev(w, m) { return w == "d" ? dvFind(m) : find(m); }
 function subFind(d, id) {
@@ -669,6 +679,14 @@ function subEntry(w, d, f) {
     e.url = l;
   }
   if (!old && d.playlists.length >= MAXPL) { say("الحد الأقصى " + MAXPL + " اشتراكات لكل جهاز"); return null; }
+  // the owner, 2026-12-13: the same subscription (the same user name and password, typed or inside an M3U link) is not added
+  // twice to one device
+  var mine = plCreds(e), twin = mine && d.playlists.filter(function (p) {
+    if (old && p.id === old.id) return false;
+    var c = plCreds(p);
+    return c && c.u === mine.u && c.p === mine.p;
+  })[0];
+  if (twin) { say("هذا الاشتراك موجود على الجهاز من قبل: " + subLabel(twin)); return null; }
   e.id = f.id || subNewId(d);
   // the Worker keeps who added a subscription: the seller changing one leaves it the distributor's
   e.by = w == "d" ? ((DVM && DVM.id) || "") : (old && old.by ? old.by : "admin");
