@@ -471,6 +471,12 @@ function metaOf(d) {
   return p.join(" · ");
 }
 // the same for the seller's page: whether it is connected now and where from, then what needs a look
+// a few model codes said in words (the rest as the device says them)
+var MODELS = { "aftsss": "Fire TV Stick", "aftss": "Fire TV Stick", "aftmm": "Fire TV Stick 4K", "aftka": "Fire TV Stick 4K Max", "aftkm": "Fire TV Stick 4K Max", "aftkrt": "Fire TV Stick 4K Max", "aftsso": "Fire TV Stick", "aftt": "Fire TV Stick", "aftmm2": "Fire TV Stick 4K", "aftr": "Fire TV Cube", "aftgazl": "Fire TV Cube" };
+function niceModel(m) {
+  var t = String(m || "").trim(), k = t.toLowerCase().replace(/^amazon\s+/, "");
+  return MODELS[k] ? MODELS[k] : t;
+}
 function metaA(d) {
   var p = [seenOf(d)];
   if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
@@ -478,6 +484,9 @@ function metaA(d) {
   if (T == TAB_NEW) p.push("سُجّل " + ago(d.created));
   // the subscription that the app says it plays (v34): the package and the user name
   if (d.sub && d.sub.pk) p.push('<span class="tag subtag" title="الاشتراك الذي يعمل عليه">📺 ' + esc(d.sub.pk) + (d.sub.pu ? " · " + esc(d.sub.pu) : "") + '</span>');
+  // v36 (apps from build 266): the model of the device and what it plays now
+  if (d.sub && d.sub.md) p.push('<span class="tag mdtag" title="نوع الجهاز">📱 ' + esc(niceModel(d.sub.md)) + '</span>');
+  if (d.sub && d.sub.np) p.push('<span class="tag nptag" title="آخر ما شغّله' + (d.sub.npat ? " · " + esc(ago(d.sub.npat)) : "") + '">▶ ' + esc(d.sub.np) + '</span>');
   if (d.msg && d.msg.text) p.push('<span class="tag dtag" title="له رسالة منك">✉ رسالة</span>');
   // inside the list of a distributor every device is his: his name is not said on every card
   if (d.dist && T != TAB_DIST) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
@@ -934,9 +943,13 @@ function bulkRun(kind) {
 function msgOk() { for (var i = 0; i < D.length; i++) if ("sub" in D[i]) return true; return false; }
 function dayOf(ms) { var t = new Date(Number(ms)); return isNaN(t.getTime()) || Number(ms) <= 0 ? "" : t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()); }
 function subNow(d) {
-  if (!d.sub || !d.sub.pk) return "";
+  if (!d.sub) return "";
+  // v36: the model and what plays now, then the subscription in use
+  var dev = d.sub.md || d.sub.np ? '<div class="subnow">' + (d.sub.md ? '📱 <b>نوع الجهاز:</b> ' + esc(niceModel(d.sub.md)) : '') +
+    (d.sub.np ? (d.sub.md ? '<br>' : '') + '▶ <b>آخر ما شغّله:</b> ' + esc(d.sub.np) + (d.sub.npat ? ' <small class="hint">(' + esc(ago(d.sub.npat)) + ')</small>' : '') : '') + '</div>' : '';
+  if (!d.sub.pk) return dev;
   var end = dayOf(d.sub.pe);
-  return '<div class="subnow">📺 <b>الاشتراك الذي يعمل عليه:</b> ' + esc(d.sub.pk) + (d.sub.pu ? " · المستخدم <b class=\"mono\">" + esc(d.sub.pu) + "</b>" : "") +
+  return dev + '<div class="subnow">📺 <b>الاشتراك الذي يعمل عليه:</b> ' + esc(d.sub.pk) + (d.sub.pu ? " · المستخدم <b class=\"mono\">" + esc(d.sub.pu) + "</b>" : "") +
     (end ? " · ينتهي " + end : "") + (d.sub.at ? ' <small class="hint">(منذ ' + esc(ago(d.sub.at)) + ')</small>' : "") + '</div>';
 }
 function msgNow(d) {
@@ -1090,6 +1103,9 @@ function rMsg() {
 // The version of the app and the address that it is updated from.
 function rUpd() {
   $("view").innerHTML = '<div class="card"><small class="hint">إن كان هذا الإصدار أعلى من إصدار التطبيق عند المستخدم عرض له التطبيق التحديث من الرابط أدناه.</small>' + fc("version", "رقم إصدار التطبيق", "text") + fc("updateUrl", "رابط تحديث التطبيق (APK)", "text") +
+    '<label class="chk" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="cforce"' + (C.force === true ? " checked" : "") +
+    ' onchange="C.force=this.checked"> <b>تحديث إجباري</b></label>' +
+    '<small class="hint">إذا فعّلته: التطبيق (من الإصدار 2.0.8 فما فوق) لا يعمل حتى يحدّث الزبون، بلا زر «لاحقاً». استعمله للإصلاحات المهمة فقط. الإصدارات الأقدم يظهر لها التحديث مع زر «لاحقاً».</small>' +
     '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ</button></div></div>';
 }
 // The rest: the trial, the speed test, the WhatsApp number.
@@ -1115,7 +1131,7 @@ function saveC() {
   // "matches" stays in the stored message as an empty list: old app versions read that key
   var body = {
     version: C.version, updateUrl: C.updateUrl, trialDays: C.trialDays, speedTestUrl: C.speedTestUrl,
-    message: JSON.stringify({ m: MSG, matches: [] })
+    message: JSON.stringify({ m: MSG, matches: [] }), force: C.force === true
   };
   // sent only when the Worker has told this panel the number (an older Worker does not know it)
   if (C.contactPhone !== undefined) body.contactPhone = String(C.contactPhone || "").trim();
