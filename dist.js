@@ -153,16 +153,32 @@ function dsDraw() {
 // «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns and that he
 // activated for more than two months (isMine, in panel.js; they are all in D), the newest first, drawn like the devices of a distributor (the card
 // with its buttons, its details). He has no points and no log, so the card has no buttons. The other devices are on the other pages.
-var ME = "me";
+var ME = "me", MEQ = "";
+// the owner, 2026-12-13: the devices that have a saved name and a subscription come first (then the others, the newest first in each
+// group), and a search box looks in the name, the subscription (its server, its user, the package the app plays) and the MAC
+function meRank(d) { return d.note && (d.playlists.length || (d.sub && d.sub.pk)) ? 0 : 1; }
+function meList() {
+  var toks = qTokens(MEQ);
+  return D.filter(function (d) { return isMine(d) && devMatch(d, toks, false); }).sort(function (a, b) {
+    return meRank(a) - meRank(b) || t0(b.created) - t0(a.created);
+  });
+}
+function meRows() {
+  var list = meList(), n = Math.min(list.length, DSN[ME] || 10), h = "", i;
+  for (i = 0; i < n; i++) h += cardD(list[i]);
+  return (h || '<div class="meta">' + (MEQ.trim() ? "لا يوجد جهاز يطابق البحث." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
+    (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';meFind()">عرض المزيد (' + (list.length - n) + ')</button>' : "");
+}
+// typing redraws only the list, so the box keeps the cursor
+function meFind() { var e = $("melist"); if (e) e.innerHTML = meRows(); }
 function meCard() {
-  var open = DSO[ME], list = D.filter(isMine), live = 0, h = "", n, i;
+  var open = DSO[ME], list = D.filter(isMine), live = 0, h = "";
   list.forEach(function (v) { if (v._st == "active") live++; });
   if (open) {
-    list.sort(function (a, b) { return t0(b.created) - t0(a.created); });
-    n = Math.min(list.length, DSN[ME] || 10);
-    for (i = 0; i < n; i++) h += cardD(list[i]);
-    h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' + (h || '<div class="meta">لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.</div>') +
-      (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
+    h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' +
+      '<div class="bar" style="margin:8px 0"><input type="text" id="meq" placeholder="ابحث: اسم الزبون، نوع الاشتراك، الماك..." value="' + esc(MEQ) +
+      '" oninput="MEQ=this.value;DSN[ME]=10;meFind()" style="width:100%"></div>' +
+      '<div id="melist">' + meRows() + '</div></div>';
   }
   return '<div class="card dst me" id="ds-' + ME + '"><div class="head">' +
     '<div class="logo">' + ic("mine") + '</div>' +
@@ -438,6 +454,8 @@ function devMatch(d, toks, withOwner) {
   if (!toks.length) return true;
   var t = [d.mac, d.mac.replace(/:/g, ""), d.key || "", d.note || ""], hay, i;
   d.playlists.forEach(function (p) { t.push(subText(p)); });
+  // the subscription the app plays now (its package and user), also when it was typed in the app and not given here
+  if (d.sub && d.sub.pk) t.push(d.sub.pk + " " + (d.sub.pu || ""));
   if (withOwner && d.dist) t.push(distName(d.dist));
   hay = t.join(" ").toLowerCase();
   for (i = 0; i < toks.length; i++) {
