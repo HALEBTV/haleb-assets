@@ -261,3 +261,8 @@ body.navopen{overflow:hidden}
 .pill.fbpill{background:#fff8e1}
 .msgnow.fbtext{background:#f4f7fd;border-color:#d7e0f2;color:#1b2440}
 .chip.fbavg{cursor:default}
+
+/* «ترتيب حسب» (panel v29) */
+.sortrow{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.sortrow label{flex:none;font-size:13px;color:#5b6478;margin:0}
+.sortrow select{flex:1;width:auto;min-width:0}

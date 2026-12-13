@@ -153,7 +153,7 @@ function dsDraw() {
 // «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns and that he
 // activated for more than two months (isMine, in panel.js; they are all in D), the newest first, drawn like the devices of a distributor (the card
 // with its buttons, its details). He has no points and no log, so the card has no buttons. The other devices are on the other pages.
-var ME = "me", MEQ = "", MEF = "all";
+var ME = "me", MEQ = "", MEF = "all", MES = "online";
 // the owner, 2026-12-13 (later): the device connected now first, then the one seen last; chips: الكل / متصل الآن / باسم واشتراك
 var MECH = [["all", "الكل"], ["online", "متصل الآن"], ["named", "باسم واشتراك"]];
 // the owner, 2026-12-13: the devices that have a saved name and a subscription come first (then the others, the newest first in each
@@ -163,7 +163,7 @@ function meKeep(d, f) { return f == "online" ? isOnline(d) : (f == "named" ? meR
 function meList() {
   var toks = qTokens(MEQ);
   return D.filter(function (d) { return isMine(d) && devMatch(d, toks, false) && meKeep(d, MEF); }).sort(function (a, b) {
-    return (isOnline(b) ? 1 : 0) - (isOnline(a) ? 1 : 0) || t0(b.last_seen) - t0(a.last_seen) || t0(b.created) - t0(a.created);
+    return CMP[MES](a, b) || t0(b.created) - t0(a.created);
   });
 }
 function meChips() {
@@ -188,6 +188,7 @@ function meCard() {
     h = '<div class="dsdevs"><b>أجهزتي (' + list.length + ')</b>' +
       '<div class="bar" style="margin:8px 0"><input type="text" id="meq" placeholder="ابحث: اسم الزبون، نوع الاشتراك، الماك..." value="' + esc(MEQ) +
       '" oninput="MEQ=this.value;DSN[ME]=10;meFind()" style="width:100%"></div>' +
+      sortSel("mes", MES, "MES=this.value;DSN[ME]=10;meFind()") +
       '<div class="chips" id="mechips">' + meChips() + '</div>' +
       '<div id="melist">' + meRows() + '</div></div>';
   }

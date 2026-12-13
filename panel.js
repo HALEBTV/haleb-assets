@@ -317,7 +317,12 @@ function saveS() {
 var DAY = 86400000;
 var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "", OPTS = false, SELMODE = false;
 var SEL = {};
-var SORTS = [["new", "الأحدث تسجيلاً"], ["seen", "آخر ظهور"], ["exp", "الأقرب انتهاءً"], ["mac", "الماك"]];
+// the owner, 2026-12-13: a drop-down «ترتيب حسب» in sight, like the Shamna panel
+var SORTS = [["new", "الترتيب الافتراضي (الأحدث تسجيلاً)"], ["online", "حالة الاتصال (المتصل أولاً)"], ["seen", "آخر ظهور"], ["exp", "تاريخ الانتهاء (الأقرب)"], ["left", "الأيام المتبقية (الأكثر)"], ["dist", "الموزع"], ["mac", "الماك"]];
+function sortSel(id, cur, js) {
+  return '<div class="sortrow"><label for="' + id + '">ترتيب حسب</label><select id="' + id + '" onchange="' + js + '">' +
+    SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (cur == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("") + '</select></div>';
+}
 var LENGTHS = [[30, "30 يوم"], [90, "3 أشهر"], [180, "6 أشهر"], [365, "سنة"]];
 
 function newId() { return Math.random().toString(36).slice(2, 8); }
@@ -531,6 +536,15 @@ var CMP = {
     return x == 0 ? t0(a.expiry) - t0(b.expiry) : t0(b.expiry) - t0(a.expiry);
   },
   "mac": function (a, b) { return a.mac < b.mac ? -1 : (a.mac > b.mac ? 1 : 0); },
+  "online": function (a, b) { return (isOnline(b) ? 1 : 0) - (isOnline(a) ? 1 : 0) || t0(b.last_seen) - t0(a.last_seen); },
+  "left": function (a, b) {
+    var x = a._st == "active" ? 0 : 1, y = b._st == "active" ? 0 : 1;
+    return x - y || t0(b.expiry) - t0(a.expiry);
+  },
+  "dist": function (a, b) {
+    var x = a.dist ? (distName(a.dist) || "~") : "", y = b.dist ? (distName(b.dist) || "~") : "";
+    return x < y ? -1 : (x > y ? 1 : t0(b.created) - t0(a.created));
+  },
   // «الأجهزة المنتهية»: the one that ended last comes first
   "gone": function (a, b) { return t0(b.expiry) - t0(a.expiry); }
 };
@@ -575,7 +589,7 @@ function ownerSel() {
 // the rarely used things are behind "خيارات": the order, one distributor's devices, the selection of many, the refresh
 function optsBox() {
   var so = SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (DS == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("");
-  return '<div class="card opts"><label>حالات أخرى</label><div class="chips wrap">' + AMORE.map(function (c) { return chipBtn(c, counts(), DQ.trim()); }).join("") + '</div><label>الترتيب</label><select id="ds" onchange="DS=this.value;DSHOW=50;listD()" style="width:100%">' + so + '</select>' + ownerSel() +
+  return '<div class="card opts"><label>حالات أخرى</label><div class="chips wrap">' + AMORE.map(function (c) { return chipBtn(c, counts(), DQ.trim()); }).join("") + '</div>' + ownerSel() +
     '<div class="row" style="margin-top:10px"><button class="btn' + (SELMODE ? " pri" : "") + '" onclick="toggleSel()">' + (SELMODE ? "إنهاء التحديد" : "تحديد عدة أجهزة") + '</button>' +
     '<button class="btn" id="dref" onclick="reloadD()">↻ تحديث القائمة</button></div>' +
     '<small class="hint">آخر تحديث للقائمة ' + p2(new Date(DLOAD).getHours()) + ":" + p2(new Date(DLOAD).getMinutes()) + '</small></div>';
@@ -584,6 +598,7 @@ function rD() {
   $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
     '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
     '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
+    (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") : "") +
     '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
 }
