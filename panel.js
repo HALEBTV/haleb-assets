@@ -1222,7 +1222,8 @@ function fltCount(mac) { var n = 0; for (var i = 0; i < FL.length; i++) if (FL[i
 // (the app shows it by itself), and marks the request done.
 var TRQ = "new", TRID = 0, TRT = "server";
 function rTry() {
-  $("view").innerHTML = '<div id="trbar"></div><div id="trlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  $("view").innerHTML = '<div id="tgbox"></div><div id="trbar"></div><div id="trlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  tgLoad();
   api("/api/admin/trials").then(function (l) {
     TR = Array.isArray(l) ? l : []; TRLOAD = true;
     BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length; tabs();
@@ -1392,4 +1393,43 @@ function useKeySave() {
   api("/api/admin/usage", "PUT", { token: t }).then(function () {
     closeModal(); USEAT = 0; USE = null; var b = $("usage"); if (b) b.innerHTML = usageBox(); say("تم الحفظ");
   }).catch(fail);
+}
+
+
+// v35 (Worker v42): a Telegram message to the seller for each trial request, through his own bot
+var TG = null, TGEDIT = false;
+function tgLoad() {
+  api("/api/admin/telegram").then(function (j) { TG = j; tgDraw(); }, function () { TG = null; var b = $("tgbox"); if (b) b.innerHTML = ""; });
+}
+function tgDraw() {
+  var b = $("tgbox"); if (!b || !TG) return;
+  if (TG.set && !TGEDIT) {
+    b.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><b>🔔 إشعارات تلغرام: <span style="color:#0a5a2a">شغّالة</span></b>' +
+      '<small class="hint">' + (TG.name ? "توصل لـ " + esc(TG.name) : "") + '</small></div>' +
+      '<div class="acts"><button class="btn" onclick="tgTest()">إرسال تجربة</button><button class="btn" onclick="TGEDIT=true;tgDraw()">تغيير البوت</button><button class="btn x" onclick="tgOff()">إيقاف</button></div></div>';
+    return;
+  }
+  b.innerHTML = '<div class="card"><b>🔔 إشعارات تلغرام</b><div class="meta" style="line-height:1.8">كل طلب تجربة بيوصلك رسالة على تلغرام.<br>' +
+    '1. اعمل بوت من <b>@BotFather</b> بالأمر <b class="mono">/newbot</b> وانسخ المفتاح.<br>2. افتح البوت الجديد واضغط <b>Start</b>.<br>3. الصق المفتاح هون واضغط «ربط».</div>' +
+    '<input type="text" id="tgtok" class="mono" autocomplete="off" autocapitalize="off" placeholder="123456789:AA...">' +
+    '<div class="acts"><button class="btn pri" id="tggo" onclick="tgSave()">ربط</button>' + (TG.set ? '<button class="btn" onclick="TGEDIT=false;tgDraw()">إلغاء</button>' : '') + '</div></div>';
+}
+function tgSave() {
+  var t = ($("tgtok").value || "").trim();
+  if (!t) { say("الصق مفتاح البوت أولاً"); return; }
+  var b = $("tggo"); if (b) b.disabled = true;
+  api("/api/admin/telegram", "PUT", { token: t }).then(function (j) {
+    if (b) b.disabled = false;
+    if (j && j.ok) { TGEDIT = false; say("تم الربط ✓ وصلتك رسالة على تلغرام"); tgLoad(); return; }
+    if (j && j.error == "start") { say("افتح البوت" + (j.bot ? " @" + j.bot : "") + " واضغط Start، وبعدين اضغط «ربط» كمان مرة"); return; }
+    if (j && j.error == "token") { say("المفتاح غلط، انسخو كامل من BotFather"); return; }
+    say("ما زبط الربط، جرّب كمان مرة");
+  }).catch(function (e) { if (b) b.disabled = false; say(e && e.message == "400" ? "المفتاح غلط، انسخو كامل من BotFather" : "ما زبط الربط، جرّب كمان مرة"); });
+}
+function tgTest() {
+  api("/api/admin/telegram/test", "POST", {}).then(function (j) { say(j && j.ok ? "انبعتت رسالة تجربة ✓" : "ما وصلت، جرّب تربط البوت من جديد"); }).catch(fail);
+}
+function tgOff() {
+  if (!confirm("إيقاف إشعارات تلغرام؟")) return;
+  api("/api/admin/telegram", "PUT", { token: "" }).then(function () { TGEDIT = false; tgLoad(); say("توقفت الإشعارات"); }).catch(fail);
 }
