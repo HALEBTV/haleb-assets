@@ -1220,7 +1220,7 @@ function fltCount(mac) { var n = 0; for (var i = 0; i < FL.length; i++) if (FL[i
 
 // «طلبات التجربة»: the app's «اطلب تجربة مجانية». «أضف التجربة» adds the subscription to the device on the server it chose
 // (the app shows it by itself), and marks the request done.
-var TRQ = "new", TRID = 0;
+var TRQ = "new", TRID = 0, TRT = "server";
 function rTry() {
   $("view").innerHTML = '<div id="trbar"></div><div id="trlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
   api("/api/admin/trials").then(function (l) {
@@ -1268,21 +1268,26 @@ function tryDel(id) {
   api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); listTry(); }).catch(fail);
 }
 function tryDev(mac) { go(TAB_DEV); DQ = mac; rD(); }
-function tryAdd(id) {
+// the trial is given as a user name and a password on the chosen server, or as an M3U link (the owner, 2026-12-14)
+function tryAdd(id, t) {
   var x = trOf(id); if (!x) return;
-  TRID = id;
+  TRID = id; TRT = t || "server";
+  var tab = function (k, label) { return '<button type="button" class="chip' + (TRT == k ? " on" : "") + '" onclick="tryAdd(' + id + ',\'' + k + '\')">' + label + '</button>'; };
   modal('<h3 style="margin:0 0 6px">＋ أضف التجربة</h3><div class="meta">على <b class="mono">' + esc(x.mac) + '</b> · سيرفر <b>' + esc(x.sname || plSrvName(x.server)) + '</b></div>' +
-    '<label>اسم المستخدم</label><input type="text" id="tru" class="mono" autocomplete="off" autocapitalize="off">' +
-    '<label>كلمة المرور</label><input type="text" id="trp" class="mono" autocomplete="off" autocapitalize="off">' +
+    '<div class="chips" style="margin:8px 0 2px">' + tab("server", "اسم مستخدم وكلمة مرور") + tab("m3u", "رابط M3U") + '</div>' +
+    (TRT == "m3u" ? '<label>رابط M3U</label><input type="text" id="trl" class="mono" autocomplete="off" autocapitalize="off" placeholder="http://...">'
+      : '<label>اسم المستخدم</label><input type="text" id="tru" class="mono" autocomplete="off" autocapitalize="off">' +
+        '<label>كلمة المرور</label><input type="text" id="trp" class="mono" autocomplete="off" autocapitalize="off">') +
     '<div class="meta" style="margin-top:8px">تنضاف كاشتراك «تجربة» على هالجهاز، والتطبيق بيشغّلها لحالو خلال دقائق.</div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="trgo" onclick="trySave()">حفظ وتشغيل عند الزبون</button></div>');
-  var t = $("tru"); if (t) t.focus();
+  var t = $(TRT == "m3u" ? "trl" : "tru"); if (t) t.focus();
 }
 function trySave() {
   var x = trOf(TRID); if (!x) return;
   var d = find(x.mac);
   if (!d) { say("الجهاز مو موجود بالقائمة، حدّث القائمة وجرّب"); return; }
-  var e = subEntry("a", d, { id: "", type: "server", name: "تجربة", server: x.server, user: $("tru").value, pass: $("trp").value, url: "" });
+  var e = TRT == "m3u" ? subEntry("a", d, { id: "", type: "m3u", name: "تجربة", url: $("trl").value })
+    : subEntry("a", d, { id: "", type: "server", name: "تجربة", server: x.server, user: $("tru").value, pass: $("trp").value, url: "" });
   if (!e) return;
   var b = $("trgo"); if (b) b.disabled = true;
   var list = d.playlists.concat([e]);
