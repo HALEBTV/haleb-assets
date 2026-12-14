@@ -11,9 +11,11 @@ var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 2;
 // The menu has five entries: the new devices (the page that opens first), the distributors, the expired devices, the message to
 // the users, and «المزيد», which leads to the pages that are not needed every day (SETP). The menu keeps «المزيد» lit while one of
 // them is open. The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13;
 var NAV = [
   [TAB_NEW, "أجهزة جديدة", "newdev"],
+  [TAB_TRY, "طلبات التجربة", "gift"],
+  [TAB_FLT, "الأعطال", "warn"],
   [TAB_DIST, "الموزعون", "users"],
   [TAB_EXP, "الأجهزة المنتهية", "clock"],
   [TAB_MSG, "رسالة لكل المستخدمين", "chat"],
@@ -47,6 +49,8 @@ var IC = {
   mine: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4M9 11l2 2 4-4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  gift: '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-6-3.5-5 0M12 8c1.5-3.5 6-3.5 5 0"/>',
+  warn: '<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5M12 17h.01"/>',
   star: '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
 };
@@ -146,7 +150,8 @@ function tabs() {
   $("tabs").innerHTML = NAV.map(function (n) {
     var on = cur == n[0];
     if (on) $("ttl").textContent = sp ? sp[1] : n[1];
-    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span></button>';
+    var bd = BADGE[n[0]] ? '<i class="nbd">' + BADGE[n[0]] + '</i>' : "";
+    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span>' + bd + '</button>';
   }).join("");
 }
 function go(n) {
@@ -161,7 +166,7 @@ function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_E
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
   if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
-  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_TRY) rTry(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
@@ -235,6 +240,8 @@ function loadAll() {
     document.body.classList.add("adm");
     tabs();
     draw();
+    badges();
+    if (!badges.t) badges.t = setInterval(function () { if (ROLE == "admin" && !document.hidden) badges(); }, 180000);
   }).catch(function (e) {
     if (e && e.message === "401") localStorage.removeItem("pw");
     $("login").style.display = "block";
@@ -486,6 +493,10 @@ function metaA(d) {
   if (d.sub && d.sub.pk) p.push('<span class="tag subtag" title="الاشتراك الذي يعمل عليه">📺 ' + esc(d.sub.pk) + (d.sub.pu ? " · " + esc(d.sub.pu) : "") + '</span>');
   // v36 (apps from build 266): the model of the device and what it plays now
   if (d.sub && d.sub.md) p.push('<span class="tag mdtag" title="نوع الجهاز">📱 ' + esc(niceModel(d.sub.md)) + '</span>');
+  var vs = verState(d);
+  if (vs) p.push('<span class="tag ' + (vs == "upd" ? "vok" : "vold") + '" title="نسخة التطبيق ' + esc(appVer(d) || "قديمة") + '">' + (vs == "upd" ? "محدّث" : "غير محدّث") + '</span>');
+  var nf = fltCount(d.mac);
+  if (nf) p.push('<span class="tag vold" title="أعطال لم تقرأها">⚠ ' + nf + '</span>');
   if (d.sub && d.sub.np) p.push('<span class="tag nptag" title="آخر ما شغّله' + (d.sub.npat ? " · " + esc(ago(d.sub.npat)) : "") + '">▶ ' + esc(d.sub.np) + '</span>');
   if (d.msg && d.msg.text) p.push('<span class="tag dtag" title="له رسالة منك">✉ رسالة</span>');
   // inside the list of a distributor every device is his: his name is not said on every card
@@ -516,7 +527,7 @@ function detailsOf(d) {
   var k = "'" + d.mac + "'", st = d._st, b = d._busy ? " disabled" : "";
   var sbtn = st == "active" ? '<button class="btn stop" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>'
     : (st == "stopped" ? '<button class="btn go" onclick="startD(' + k + ')"' + b + '>إعادة تشغيل الجهاز</button>' : "");
-  return '<div class="det">' + subBlock("a", d) + subNow(d) + msgNow(d) +
+  return '<div class="det">' + infoBox(d) + subBlock("a", d) + subNow(d) + msgNow(d) +
     '<label>ملاحظة (اسم الزبون): تُحفظ عند الخروج من الخانة</label><input type="text" value="' + esc(d.note) + '" onchange="saveNote(' + k + ',this.value)">' +
     '<label>انتهاء التفعيل: يُحفظ عند اختيار التاريخ</label><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)">' +
     (DSOK ? distPick(d) : "") +
@@ -587,7 +598,7 @@ function counts() {
 }
 // the filters of the seller's list: the chips (the same one is highlighted until another is chosen), and the rarer ones in «خيارات»
 var ACHIPS = [["all", "الكل"], ["online", "متصل الآن"], ["active", "فعّال"], ["soon", "ينتهي قريباً"], ["expired", "منتهٍ"], ["waiting", "بانتظار التفعيل"]];
-var AMORE = [["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"]];
+var AMORE = [["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"], ["upd", "محدّث"], ["old", "غير محدّث"]];
 function chipBtn(c, cn, q) {
   return '<button class="chip' + (!q && DF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
 }
@@ -614,6 +625,7 @@ function rD() {
     (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") :
       T == TAB_NEW ? sortSel("ds", DSNEW, "DSNEW=this.value;DSHOW=50;listD()") :
       T == TAB_EXP ? sortSel("ds", DSEXP, "DSEXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
+    (T == TAB_NEW ? '<div id="usage">' + usageBox() + '</div>' : "") +
     '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
 }
@@ -1161,3 +1173,218 @@ function keepFresh() {
 setInterval(keepFresh, 30000);
 
 if (ROLE == "dist") { if (DK) distLoad(); } else if (PW) loadAll();
+
+// ---- v33 (Worker v37): the version of the app, the trial requests, the faults, the use of the free plan -------------------
+// The version of the app on a device: apps from 2.0.9 say it (sub.av); 2.0.8 said only its model (sub.md); older ones neither.
+function appVer(d) { var s = d.sub || {}; return s.av ? s.av : (s.md ? "2.0.8" : ""); }
+function verCmp(a, b) {
+  var x = String(a || "").split("."), y = String(b || "").split(".");
+  for (var i = 0; i < Math.max(x.length, y.length); i++) { var p = parseInt(x[i] || "0", 10) || 0, q = parseInt(y[i] || "0", 10) || 0; if (p != q) return p < q ? -1 : 1; }
+  return 0;
+}
+// "upd", "old", or "" (never seen: nothing to say)
+function verState(d) {
+  if (!d || !d.last_seen) return "";
+  var v = appVer(d), want = (C && C.version) || "";
+  if (!v) return "old";
+  return !want || verCmp(v, want) >= 0 ? "upd" : "old";
+}
+// the top of the details of a device: what is copied most, and what the device is
+function copyBtn(t) { return '<button type="button" class="cpb" title="نسخ" onclick="copyText(\'' + esc(t) + '\')">⧉</button>'; }
+function infoBox(d) {
+  var s = d.sub || {}, vs = verState(d), parts = [];
+  if (s.md) parts.push("📱 " + esc(niceModel(s.md)));
+  if (s.os) parts.push("أندرويد " + esc(s.os));
+  var v = appVer(d);
+  parts.push(v ? "نسخة التطبيق " + esc(v) : (d.last_seen ? "نسخة قديمة" : "لم يتصل بعد"));
+  return '<div class="ibox"><div class="irow"><small>MAC</small><b class="mono">' + esc(d.mac) + '</b>' + copyBtn(d.mac) + '</div>' +
+    (d.key ? '<div class="irow"><small>Device Key</small><b class="mono">' + esc(d.key) + '</b>' + copyBtn(d.key) + '</div>' : "") +
+    '<div class="iline">' + parts.join(" · ") + (vs ? ' <span class="tag ' + (vs == "upd" ? "vok" : "vold") + '">' + (vs == "upd" ? "محدّث" : "غير محدّث") + '</span>' : "") + '</div></div>';
+}
+
+// the red numbers of the menu: the new trial requests and the faults not read yet
+var BADGE = {}, TR = [], FL = [], TRLOAD = false, FLLOAD = false;
+function badges() {
+  if (ROLE != "admin") return;
+  var a = api("/api/admin/trials").then(function (l) { TR = Array.isArray(l) ? l : []; TRLOAD = true; }, function () {});
+  var b = api("/api/admin/faults").then(function (l) { FL = Array.isArray(l) ? l : []; FLLOAD = true; }, function () {});
+  Promise.all([a, b]).then(function () {
+    BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length;
+    BADGE[TAB_FLT] = FL.filter(function (x) { return !x.seen; }).length;
+    tabs();
+    if (T == TAB_TRY && $("trlist")) listTry();
+    if (isDevPage() && $("dlist")) listD();
+  });
+}
+function fltCount(mac) { var n = 0; for (var i = 0; i < FL.length; i++) if (FL[i].mac == mac && !FL[i].seen) n++; return n; }
+
+// «طلبات التجربة»: the app's «اطلب تجربة مجانية». «أضف التجربة» adds the subscription to the device on the server it chose
+// (the app shows it by itself), and marks the request done.
+var TRQ = "new", TRID = 0;
+function rTry() {
+  $("view").innerHTML = '<div id="trbar"></div><div id="trlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  api("/api/admin/trials").then(function (l) {
+    TR = Array.isArray(l) ? l : []; TRLOAD = true;
+    BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length; tabs();
+    if (T == TAB_TRY) listTry();
+  }).catch(function (e) {
+    if (T != TAB_TRY) return;
+    $("trlist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function listTry() {
+  var n = { "new": 0, done: 0, no: 0 };
+  TR.forEach(function (x) { n[x.status] = (n[x.status] || 0) + 1; });
+  var chip = function (q, label) { return '<button type="button" class="chip' + (TRQ == q ? " on" : "") + '" onclick="TRQ=\'' + q + '\';listTry()">' + label + '</button>'; };
+  $("trbar").innerHTML = '<div class="chips">' + chip("new", "جديدة <b>" + n["new"] + "</b>") + chip("done", "تمّت <b>" + n.done + "</b>") + chip("no", "مرفوضة <b>" + n.no + "</b>") + chip("all", "الكل <b>" + TR.length + "</b>") + '</div>';
+  var l = TR.filter(function (x) { return TRQ == "all" || x.status == TRQ; });
+  if (!l.length) { $("trlist").innerHTML = '<div class="card"><small class="hint">' + (TR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب تجربة بعد. يصل من زر «اطلب تجربة مجانية» في التطبيق.") + '</small></div>'; return; }
+  $("trlist").innerHTML = l.map(function (x) {
+    var d = find(x.mac) || {}, place = placeOf({ country: x.country || d.country || "" }), note = x.note || d.note || "";
+    var info = ['السيرفر: <b>' + esc(x.sname || plSrvName(x.server) || x.server) + '</b>'];
+    if (x.md) info.push("📱 " + esc(niceModel(x.md)));
+    if (place) info.push(place);
+    var st = x.status == "done" ? '<span class="pill">تمّت ' + esc(ago(x.done)) + '</span>' : (x.status == "no" ? '<span class="pill off">مرفوض</span>' : '<span class="pill wait">جديد · ' + esc(ago(x.created)) + '</span>');
+    return '<div class="card dev"><div class="head"><div class="names"><div class="mac">' + esc(x.mac) + ' ' + copyBtn(x.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' + st + '</div>' +
+      (x.key ? '<div class="meta">Device Key: <b class="mono">' + esc(x.key) + '</b> ' + copyBtn(x.key) + '</div>' : "") +
+      '<div class="meta">' + info.join(" · ") + '</div>' +
+      (x.phone ? '<div class="meta">واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b></div>' : "") +
+      '<div class="meta">' + (x.before ? "طلب تجربة قبل هيك " + x.before + " مرة" : "أول طلب لهالجهاز") + '</div>' +
+      '<div class="acts">' + (x.status == "new" ? '<button class="btn pri" onclick="tryAdd(' + x.id + ')">＋ أضف التجربة</button><button class="btn" onclick="trySet(' + x.id + ',\'no\')">رفض</button>' : '') +
+      '<button class="btn" onclick="tryDev(\'' + x.mac + '\')">الجهاز</button>' +
+      (x.status != "new" ? '<button class="btn x" onclick="tryDel(' + x.id + ')">حذف</button>' : '') + '</div></div>';
+  }).join("");
+}
+function trOf(id) { for (var i = 0; i < TR.length; i++) if (TR[i].id == id) return TR[i]; return null; }
+function trySet(id, st) {
+  return api("/api/admin/trials", "PUT", { id: id, status: st }).then(function () {
+    var x = trOf(id); if (x) { x.status = st; x.done = new Date().toISOString(); }
+    BADGE[TAB_TRY] = TR.filter(function (y) { return y.status == "new"; }).length; tabs();
+    if (T == TAB_TRY) listTry();
+  }).catch(fail);
+}
+function tryDel(id) {
+  if (!confirm("حذف هذا الطلب؟")) return;
+  api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); listTry(); }).catch(fail);
+}
+function tryDev(mac) { go(TAB_DEV); DQ = mac; rD(); }
+function tryAdd(id) {
+  var x = trOf(id); if (!x) return;
+  TRID = id;
+  modal('<h3 style="margin:0 0 6px">＋ أضف التجربة</h3><div class="meta">على <b class="mono">' + esc(x.mac) + '</b> · سيرفر <b>' + esc(x.sname || plSrvName(x.server)) + '</b></div>' +
+    '<label>اسم المستخدم</label><input type="text" id="tru" class="mono" autocomplete="off" autocapitalize="off">' +
+    '<label>كلمة المرور</label><input type="text" id="trp" class="mono" autocomplete="off" autocapitalize="off">' +
+    '<div class="meta" style="margin-top:8px">تنضاف كاشتراك «تجربة» على هالجهاز، والتطبيق بيشغّلها لحالو خلال دقائق.</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="trgo" onclick="trySave()">حفظ وتشغيل عند الزبون</button></div>');
+  var t = $("tru"); if (t) t.focus();
+}
+function trySave() {
+  var x = trOf(TRID); if (!x) return;
+  var d = find(x.mac);
+  if (!d) { say("الجهاز مو موجود بالقائمة، حدّث القائمة وجرّب"); return; }
+  var e = subEntry("a", d, { id: "", type: "server", name: "تجربة", server: x.server, user: $("tru").value, pass: $("trp").value, url: "" });
+  if (!e) return;
+  var b = $("trgo"); if (b) b.disabled = true;
+  var list = d.playlists.concat([e]);
+  subPut("a", d, list).then(function () {
+    d.playlists = list; d.mine = true;
+    return trySet(x.id, "done");
+  }).then(function () { closeModal(); say("تمت إضافة التجربة على الجهاز"); }).catch(function (er) { if (b) b.disabled = false; fail(er); });
+}
+
+// «الأعطال»: what the apps reported by themselves. Nothing of this is shown to the customer.
+var FLQ = "all";
+var FLK = { freeze: "الصورة علقت والصوت شغال", error: "القناة ما اشتغلت", vlc: "انتقل لـ VLC", crash: "التطبيق سكّر لحالو", other: "عطل آخر" };
+function rFlt() {
+  $("view").innerHTML = '<div id="flbar"></div><div id="fllist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  api("/api/admin/faults").then(function (l) {
+    FL = Array.isArray(l) ? l : []; FLLOAD = true;
+    if (T == TAB_FLT) listFlt();
+    // opening the page reads them: the red number goes
+    if (FL.some(function (f) { return !f.seen; })) api("/api/admin/faults", "PUT", { all: true, seen: true }).then(function () {
+      FL.forEach(function (f) { f._new = !f.seen; f.seen = true; }); BADGE[TAB_FLT] = 0; tabs();
+    }, function () {});
+  }).catch(function (e) {
+    if (T != TAB_FLT) return;
+    $("fllist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function listFlt() {
+  var n = {};
+  FL.forEach(function (f) { n[f.kind] = (n[f.kind] || 0) + 1; });
+  var chip = function (q, label) { return '<button type="button" class="chip' + (FLQ == q ? " on" : "") + '" onclick="FLQ=\'' + q + '\';listFlt()">' + label + '</button>'; };
+  var h = chip("all", "الكل <b>" + FL.length + "</b>");
+  Object.keys(FLK).forEach(function (k) { if (n[k]) h += chip(k, FLK[k] + " <b>" + n[k] + "</b>"); });
+  $("flbar").innerHTML = '<div class="chips">' + h + '</div>';
+  var l = FL.filter(function (f) { return FLQ == "all" || f.kind == FLQ; });
+  if (!l.length) { $("fllist").innerHTML = '<div class="card"><small class="hint">' + (FL.length ? "لا يوجد هنا شيء." : "ما في أعطال. التطبيق (من نسخة 2.0.9) بيبعت العطل لحالو لما يصير.") + '</small></div>'; return; }
+  $("fllist").innerHTML = l.map(function (f) {
+    var d = find(f.mac) || {}, note = f.note || d.note || "", place = placeOf({ country: f.country || d.country || "" });
+    var info = [];
+    if (f.md || (d.sub && d.sub.md)) info.push("📱 " + esc(niceModel(f.md || d.sub.md)));
+    if (f.av) info.push("نسخة " + esc(f.av));
+    if (f.np) info.push("▶ " + esc(f.np));
+    if (place) info.push(place);
+    return '<div class="card dev"><div class="head"><div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
+      '<span class="pill wait">' + esc(ago(f.created)) + '</span></div>' +
+      '<div class="meta"><span class="tag vold">' + esc(FLK[f.kind] || f.kind) + '</span>' + (f.n > 1 ? ' <b>×' + f.n + '</b>' : '') + (f._new ? ' <span class="tag">جديد</span>' : '') + '</div>' +
+      (f.text ? '<div class="meta">' + esc(f.text) + '</div>' : "") +
+      (info.length ? '<div class="meta">' + info.join(" · ") + '</div>' : "") +
+      '<div class="acts"><button class="btn" onclick="fltCopy(' + f.id + ')">📋 نسخ التقرير</button><button class="btn" onclick="tryDev(\'' + f.mac + '\')">الجهاز</button>' +
+      '<button class="btn x" onclick="fltDel(' + f.id + ')">مسح</button></div></div>';
+  }).join("") + '<button class="btn x" style="width:100%;margin-bottom:12px" onclick="fltDelAll()">🗑 مسح الكل</button>';
+}
+function flOf(id) { for (var i = 0; i < FL.length; i++) if (FL[i].id == id) return FL[i]; return null; }
+function fltCopy(id) {
+  var f = flOf(id); if (!f) return;
+  var d = find(f.mac) || {};
+  copyText(["عطل من تطبيق HALEB-TV", "MAC: " + f.mac, "النوع: " + (FLK[f.kind] || f.kind) + (f.n > 1 ? " ×" + f.n : ""), f.text ? "التفاصيل: " + f.text : "",
+    "الجهاز: " + niceModel(f.md || (d.sub && d.sub.md) || "?"), "نسخة التطبيق: " + (f.av || appVer(d) || "?"), f.np ? "كان شغال: " + f.np : "",
+    "أول مرة: " + fmt(f.first), "آخر مرة: " + fmt(f.created)].filter(Boolean).join("\n"));
+}
+function fltDel(id) {
+  api("/api/admin/faults?id=" + id, "DELETE").then(function () { FL = FL.filter(function (f) { return f.id != id; }); listFlt(); }).catch(fail);
+}
+function fltDelAll() {
+  if (!confirm("مسح كل الأعطال؟")) return;
+  api("/api/admin/faults?all=1", "DELETE").then(function () { FL = []; listFlt(); say("تم المسح"); }).catch(fail);
+}
+
+// the use of the free plan today, at the top of «أجهزة جديدة» (read at most every 10 minutes)
+var USE = null, USEAT = 0, USEBUSY = false;
+function usageBox() {
+  if (ROLE != "admin") return "";
+  if (!USEBUSY && Date.now() - USEAT > 600000) {
+    USEBUSY = true;
+    api("/api/admin/usage").then(function (u) { USE = u; }, function () { USE = { ok: false, error: "x" }; }).then(function () {
+      USEBUSY = false; USEAT = Date.now(); var b = $("usage"); if (b) b.innerHTML = usageBox();
+    });
+  }
+  if (!USE) return "";
+  if (!USE.ok && USE.need == "token") return '<div class="card use"><div class="row" style="justify-content:space-between"><b>📊 استهلاك اليوم</b><button class="btn sm" onclick="useKey()">إضافة مفتاح القراءة</button></div><small class="hint">يحتاج مفتاح قراءة فقط من حساب كلاودفلير، مرة وحدة.</small></div>';
+  if (!USE.ok) return "";
+  var L = USE.limits, row = function (lab, n, m) {
+    var pc = Math.min(100, n / m * 100), col = pc >= 80 ? "#c4121c" : (pc >= 50 ? "#c77a06" : "#1e8a4a");
+    return '<div class="ln"><span>' + lab + '</span><b class="mono">' + n.toLocaleString("en") + ' / ' + m.toLocaleString("en") + '</b></div><div class="pb"><i style="width:' + Math.max(pc, 1) + '%;background:' + col + '"></i></div>';
+  };
+  var top = Math.max(USE.requests / L.requests, USE.rowsRead / L.rowsRead, USE.rowsWritten / L.rowsWritten);
+  return '<div class="card use"><b>📊 استهلاك اليوم <small class="hint">(الخطة المجانية)</small></b>' +
+    row("الطلبات", USE.requests, L.requests) + row("قراءة قاعدة البيانات", USE.rowsRead, L.rowsRead) + row("كتابة قاعدة البيانات", USE.rowsWritten, L.rowsWritten) +
+    '<small class="hint">' + (top >= 0.8 ? "⚠ قربنا من الحد" : "كلو تمام ✓") + ' · بيتحدّث كل 10 دقايق · اليوم حسب توقيت UTC</small></div>';
+}
+function useKey() {
+  modal('<h3 style="margin:0 0 6px">مفتاح قراءة الاستهلاك</h3><div class="meta" style="line-height:1.8">' +
+    '1. افتح dash.cloudflare.com ← صورتك فوق ← <b>My Profile</b> ← <b>API Tokens</b> ← <b>Create Token</b>.<br>' +
+    '2. اختار <b>Create Custom Token</b>، والصلاحية: <b>Account</b> · <b>Account Analytics</b> · <b>Read</b> بس.<br>' +
+    '3. اضغط Continue ← Create Token، وانسخ المفتاح والصقه هون.</div>' +
+    '<input type="text" id="cftok" class="mono" autocomplete="off" placeholder="المفتاح">' +
+    '<div class="meta">المفتاح بيقدر يقرأ الأرقام بس، وما بيقدر يغيّر شي.</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" onclick="useKeySave()">حفظ</button></div>');
+}
+function useKeySave() {
+  var t = ($("cftok").value || "").trim();
+  if (!t) { say("الصق المفتاح أولاً"); return; }
+  api("/api/admin/usage", "PUT", { token: t }).then(function () {
+    closeModal(); USEAT = 0; USE = null; var b = $("usage"); if (b) b.innerHTML = usageBox(); say("تم الحفظ");
+  }).catch(fail);
+}

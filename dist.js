@@ -488,11 +488,15 @@ function passFilter(d, f) {
   if (f == "soon") return isSoon(d);
   if (f == "fresh") return isFresh(d);
   if (f == "online") return isOnline(d);
+  if (f == "upd" || f == "old") return typeof verState == "function" && verState(d) == f;
   return d._st == f;
 }
 function countsOf(list) {
-  var c = { all: 0, online: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0, subs: 0 };
-  list.forEach(function (d) { c.all++; c[d._st]++; if (isNew(d)) c["new"]++; if (d.playlists.length) c.subs++; if (isOnline(d)) c.online++; });
+  var c = { all: 0, online: 0, active: 0, expired: 0, stopped: 0, waiting: 0, "new": 0, subs: 0, upd: 0, old: 0 };
+  list.forEach(function (d) {
+    c.all++; c[d._st]++; if (isNew(d)) c["new"]++; if (d.playlists.length) c.subs++; if (isOnline(d)) c.online++;
+    var v = typeof verState == "function" ? verState(d) : ""; if (v) c[v]++;
+  });
   return c;
 }
 

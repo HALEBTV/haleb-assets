@@ -269,3 +269,12 @@ body.navopen{overflow:hidden}
 
 .tag.mdtag{background:#eef2ff;color:#3730a3}
 .tag.nptag{background:#ecfdf5;color:#065f46;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;display:inline-block}
+/* v33 */
+.nv{position:relative}.nbd{font-style:normal;background:#c4121c;color:#fff;border-radius:20px;padding:0 8px;font-size:12px;line-height:20px;margin-inline-start:auto}
+.tag.vok{background:#bfe6c9;color:#0a5a2a}.tag.vold{background:#f6d3d3;color:#8a1414}
+.ibox{background:#f3f6fd;border:1px solid #cdd8f0;border-radius:14px;padding:8px 10px;margin:8px 0}
+.irow{display:flex;align-items:center;gap:8px;margin:4px 0}.irow small{color:#5b6a8f;min-width:74px}.irow b{flex:1;font-size:17px;letter-spacing:.5px}
+.cpb{border:1px solid #b9c7e6;background:#e4ecfa;border-radius:10px;width:40px;height:34px;font-size:17px;color:#1b2440;flex:none}
+.iline{font-size:13.5px;color:#3b4a6f;margin-top:6px}
+.card.use .ln{display:flex;justify-content:space-between;font-size:13.5px;margin:8px 2px 4px}
+.card.use .pb{height:8px;border-radius:8px;background:#cdd8f0;overflow:hidden}.card.use .pb i{display:block;height:100%;border-radius:8px}
