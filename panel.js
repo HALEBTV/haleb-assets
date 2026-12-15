@@ -11,10 +11,11 @@ var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 2;
 // The menu has five entries: the new devices (the page that opens first), the distributors, the expired devices, the message to
 // the users, and «المزيد», which leads to the pages that are not needed every day (SETP). The menu keeps «المزيد» lit while one of
 // them is open. The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14;
 var NAV = [
   [TAB_NEW, "أجهزة جديدة", "newdev"],
   [TAB_TRY, "طلبات التجربة", "gift"],
+  [TAB_WEB, "طلبات الموقع", "globe"],
   [TAB_FLT, "الأعطال", "warn"],
   [TAB_DIST, "الموزعون", "users"],
   [TAB_EXP, "الأجهزة المنتهية", "clock"],
@@ -166,7 +167,7 @@ function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_E
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
   if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
-  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_TRY) rTry(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
@@ -1208,13 +1209,103 @@ function badges() {
   if (ROLE != "admin") return;
   var a = api("/api/admin/trials").then(function (l) { TR = Array.isArray(l) ? l : []; TRLOAD = true; }, function () {});
   var b = api("/api/admin/faults").then(function (l) { FL = Array.isArray(l) ? l : []; FLLOAD = true; }, function () {});
-  Promise.all([a, b]).then(function () {
+  var c = api("/api/admin/webreq").then(function (o) { WR = (o && o.requests) || []; WT = (o && o.trials) || []; }, function () {});
+  Promise.all([a, b, c]).then(function () {
+    BADGE[TAB_WEB] = WR.filter(function (x) { return x.status == "new"; }).length;
     BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length;
     BADGE[TAB_FLT] = FL.filter(function (x) { return !x.seen; }).length;
     tabs();
     if (T == TAB_TRY && $("trlist")) listTry();
     if (isDevPage() && $("dlist")) listD();
   });
+}
+// «طلبات الموقع»: the requests of renew.halepsat.org (its own database, read by the Worker). Its settings stay in renew's own page.
+var WR = [], WT = [], WRQ = "new", WRN = "all", WM = {};
+var WNE = { trial: ["تجربة 24 ساعة", "🎁"], renew: ["تجديد الاشتراك", "🔄"], "new": ["اشتراك جديد", "✨"], problem: ["عندي مشكلة", "🛠"], activate: ["تفعيل تطبيق", "📺"] };
+var WSU = { shamna: "شامنا", look: "لوك", blue: "بلو", zain: "زين", "var": "فار", delta: "دلتا", temo: "تيمو", tango: "تانغو", neo: "نيو", and33: "أندرويد 33" };
+var WDV = { android: "أندرويد", smart: "سمارت", iphone: "آيفون", laptop: "لابتوب" };
+var WTP = { shamna: "http://shamna.org:2095/user_reseller.php?trial", look: "http://mobtv.world:2052/user_reseller?trial", blue: "http://cx-panel.xyz:2082/iptv/index.php/users/Form?t=add", zain: "http://cxpanel.cc:2082/iptv/index.php/users/Form?t=add", tango: "https://cms.tangoprohd.com/iptv/index.php/users/Form?t=add", "var": "http://vv-xo.online:2095/user_reseller?trial", temo: "https://panal777.com/en/subscriber/create/trial", neo: "https://cms-4k.net/index", delta: "https://cms-dlta4k.net/index.php/users/Form?t=add", and33: "http://nalinpanel.xyz:2082/iptv/index.php/users/Form?t=add" };
+function wAgo(ts) { return ago(new Date(Number(ts) * 1000).toISOString()); }
+function rWeb() {
+  $("view").innerHTML = '<div id="wrbar"></div><div id="wrlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>' +
+    '<div class="card"><small class="hint">إعدادات السيرفرات والتجربة التلقائية ← <a href="https://renew.halepsat.org/admin" target="_blank" rel="noopener">لوحة renew</a></small></div>';
+  api("/api/admin/webreq").then(function (o) {
+    WR = (o && o.requests) || []; WT = (o && o.trials) || [];
+    BADGE[TAB_WEB] = WR.filter(function (x) { return x.status == "new"; }).length; tabs();
+    if (T == TAB_WEB) listWeb();
+  }).catch(function (e) {
+    if (T != TAB_WEB) return;
+    $("wrlist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function wTrialOf(id) { for (var i = 0; i < WT.length; i++) if (WT[i].req_id == id && WT[i].ok) return WT[i]; return null; }
+function listWeb() {
+  var n = { "new": 0, contacted: 0, done: 0 };
+  WR.forEach(function (x) { var k = x.status == "auto" || x.status == "dup" ? "done" : x.status; n[k] = (n[k] || 0) + 1; });
+  var chip = function (v, q, label, f) { return '<button type="button" class="chip' + (v == q ? " on" : "") + '" onclick="' + f + '=\'' + q + '\';listWeb()">' + label + '</button>'; };
+  var kinds = chip(WRN, "all", "كل الأنواع", "WRN");
+  [["trial", "تجربة"], ["renew", "تجديد"], ["new", "جديد"], ["problem", "مشكلة"], ["activate", "تفعيل"]].forEach(function (k) { kinds += chip(WRN, k[0], k[1], "WRN"); });
+  $("wrbar").innerHTML = '<div class="chips">' + chip(WRQ, "new", "جديدة <b>" + n["new"] + "</b>", "WRQ") + chip(WRQ, "contacted", "تم التواصل <b>" + n.contacted + "</b>", "WRQ") +
+    chip(WRQ, "done", "تمّت <b>" + n.done + "</b>", "WRQ") + chip(WRQ, "all", "الكل <b>" + WR.length + "</b>", "WRQ") + '</div><div class="chips">' + kinds + '</div>';
+  var l = WR.filter(function (x) {
+    var st = x.status == "auto" || x.status == "dup" ? "done" : x.status;
+    return (WRQ == "all" || st == WRQ) && (WRN == "all" || x.need == WRN);
+  });
+  if (!l.length) { $("wrlist").innerHTML = '<div class="card"><small class="hint">' + (WR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب من الموقع بعد.") + '</small></div>'; return; }
+  $("wrlist").innerHTML = l.map(function (x) {
+    var ne = WNE[x.need] || [x.need, "•"], tr = wTrialOf(x.id), info = [];
+    if (x.sub) info.push('السيرفر: <b>' + esc(WSU[x.sub] || x.sub) + '</b>');
+    if (x.device) info.push('الجهاز: ' + esc(WDV[x.device] || x.device));
+    if (x.code) info.push('المستخدم: <b class="mono">' + esc(x.code) + '</b>');
+    if (tr) info.push('انعطى: <b class="mono">' + esc(tr.username) + '</b>');
+    var pill = x.status == "new" ? '<span class="pill wait">جديد</span>' : x.status == "contacted" ? '<span class="pill">تم التواصل</span>' :
+      x.status == "auto" ? '<span class="pill">تجربة تلقائية</span>' : x.status == "dup" ? '<span class="pill off">مكرر</span>' : '<span class="pill">تم ✓</span>';
+    var mac = x.mac ? '<div class="meta">التطبيق: <b>' + esc(x.app) + '</b></div><div class="meta">MAC: <b class="mono">' + esc(x.mac) + '</b> ' + copyBtn(x.mac) + '</div>' +
+      (x.mkey ? '<div class="meta">Key: <b class="mono">' + esc(x.mkey) + '</b> ' + copyBtn(x.mkey) + '</div>' : '') : '';
+    var trial = tr ? '<div class="meta">المستخدم <b class="mono">' + esc(tr.username) + '</b> ' + copyBtn(tr.username) + ' · كلمة السر <b class="mono">' + esc(tr.password) + '</b> ' + copyBtn(tr.password) + '</div>' : '';
+    var quick = x.need == "trial" && x.status != "auto" && x.status != "done" && !tr ? '<div class="ibox" style="margin-top:8px">' +
+      '<a class="btn" style="display:block;text-align:center;text-decoration:none" href="' + esc(WTP[x.sub] || "#") + '" target="_blank" rel="noopener">＋ افتح صفحة التجربة' + (x.sub ? " (" + esc(WSU[x.sub] || x.sub) + ")" : "") + '</a>' +
+      '<div class="chips" style="margin:6px 0 0"><button type="button" class="chip' + (WM[x.id] ? "" : " on") + '" onclick="WM[' + x.id + ']=0;listWeb()">اسم مستخدم وكلمة مرور</button>' +
+      '<button type="button" class="chip' + (WM[x.id] ? " on" : "") + '" onclick="WM[' + x.id + ']=1;listWeb()">رابط M3U</button></div>' +
+      (WM[x.id] ? '<input type="text" id="wl' + x.id + '" class="mono" placeholder="http://..." autocomplete="off" autocapitalize="off">'
+        : '<input type="text" id="wu' + x.id + '" class="mono" placeholder="المستخدم" autocomplete="off" autocapitalize="off">' +
+          '<input type="text" id="wp' + x.id + '" class="mono" placeholder="كلمة السر" autocomplete="off" autocapitalize="off">') +
+      '<button class="btn pri" style="width:100%;margin-top:6px" onclick="wSend(' + x.id + ')">أرسل البيانات للزبون على واتساب</button></div>' : '';
+    return '<div class="card dev"><div class="head"><div class="names"><div style="font-weight:700;font-size:17px">' + ne[1] + ' ' + esc(ne[0]) + ' <small class="hint">#' + x.id + '</small></div>' +
+      '<small><span dir="ltr" style="unicode-bidi:isolate">+' + esc(x.phone) + '</span> · ' + esc(wAgo(x.ts)) + '</small></div>' + pill + '</div>' +
+      (info.length ? '<div class="meta">' + info.join(" · ") + '</div>' : '') + mac + trial +
+      (x.note ? '<div class="meta">ملاحظة: ' + esc(x.note) + '</div>' : '') + quick +
+      '<div class="acts"><a class="btn go" href="https://wa.me/' + esc(x.phone) + '" target="_blank" rel="noopener">واتساب الزبون</a>' +
+      (x.status == "new" ? '<button class="btn" onclick="wSet(' + x.id + ',\'contacted\')">تم التواصل</button>' : '') +
+      (x.status == "new" || x.status == "contacted" ? '<button class="btn" onclick="wSet(' + x.id + ',\'done\')">تم ✓</button>' : '') + '</div></div>';
+  }).join("");
+}
+function wOf(id) { for (var i = 0; i < WR.length; i++) if (WR[i].id == id) return WR[i]; return null; }
+function wSet(id, st) {
+  return api("/api/admin/webreq", "PUT", { id: id, status: st }).then(function () {
+    var x = wOf(id); if (x) x.status = st;
+    BADGE[TAB_WEB] = WR.filter(function (y) { return y.status == "new"; }).length; tabs();
+    if (T == TAB_WEB) listWeb();
+  }).catch(fail);
+}
+// the same message as renew's own page sends
+function wSend(id) {
+  var x = wOf(id); if (!x) return;
+  var L = ["🎁 تجربتك المجانية من حلب سات", "السيرفر: " + (WSU[x.sub] || "")];
+  if (WM[id]) {
+    var m = $("wl" + id).value.trim();
+    if (!/^https?:\/\/\S+$/i.test(m)) { say("الصق رابط M3U صحيح يبدأ بـ http"); return; }
+    L.push("رابط M3U:", m);
+  } else {
+    var u = $("wu" + id).value.trim(), p = $("wp" + id).value.trim();
+    if (!u || !p) { say("اكتب المستخدم وكلمة السر"); return; }
+    L.push("المستخدم: " + u, "كلمة السر: " + p);
+  }
+  L.push("صالحة 24 ساعة ✅");
+  if (x.device == "android") L.push("", "حمّل تطبيق HalebTV: https://get.halepsat.org");
+  L.push("", "مع تحيات مركز حلب سات");
+  window.open("https://wa.me/" + x.phone + "?text=" + encodeURIComponent(L.join("\n")), "_blank");
+  if (x.status == "new") wSet(id, "contacted");
 }
 function fltCount(mac) { var n = 0; for (var i = 0; i < FL.length; i++) if (FL[i].mac == mac && !FL[i].seen) n++; return n; }
 
