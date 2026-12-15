@@ -192,7 +192,57 @@ function navOpen(b) {
 }
 window.addEventListener("popstate", function () { if (NAVO) { NAVH = false; navOpen(false); } });
 document.addEventListener("keydown", function (e) { if (e.key == "Escape" && NAVO) navOpen(false); });
+// v38: a refresh of the page stays where the seller was: the page, its filter and the place in it (the owner, 2026-12-15). Kept for this
+// tab of the browser only; a panel that is closed and opened again starts from its first page.
+var OUT = false;
+window.addEventListener("pagehide", function () {
+  try {
+    if (OUT || ROLE != "admin" || $("main").style.display != "block") return;
+    sessionStorage.setItem("place", JSON.stringify({ t: T, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }));
+  } catch (e) {}
+});
+function placeBack() {
+  try {
+    var p = JSON.parse(sessionStorage.getItem("place") || "null");
+    sessionStorage.removeItem("place");
+    if (!p || !(setp(p.t) || NAV.some(function (n) { return n[0] == p.t; }))) return 0;
+    if (/[?&](trial|go)=/.test(location.search)) return 0;
+    T = p.t; DF = p.df; DQ = p.dq; DSHOW = p.ds; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl;
+    return Number(p.y) || 0;
+  } catch (e) { return 0; }
+}
+// the button of a Telegram message: /?trial=<id> opens the box «أضف التجربة» of that request, /?go=web opens «طلبات الموقع». It is read after
+// the log in, and taken out of the address, so that a refresh does not open it again.
+var LINKTR = 0;
+function linkOpen() {
+  var q = location.search, m = /[?&]trial=(\d+)/.exec(q), w = /[?&]go=web\b/.test(q);
+  if (!m && !w) return false;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (w) { T = TAB_WEB; return true; }
+  T = TAB_TRY; TRQ = "new"; LINKTR = Number(m[1]);
+  return true;
+}
+function linkTrial() {
+  if (!LINKTR) return;
+  var id = LINKTR, x = trOf(id);
+  LINKTR = 0;
+  if (x && x.status == "new") { tryAdd(id); return; }
+  if (x) { TRQ = x.status; listTry(); }
+  say(!x ? "هذا الطلب لم يعد موجوداً" : (x.status == "done" ? "هذه التجربة مضافة من قبل" : "هذا الطلب مرفوض"));
+}
+// the list of a page comes a moment later: waits for it (5 seconds at most), and stops when the seller touches the screen
+function scrollBack(y) {
+  if (!(y > 0)) return;
+  var end = Date.now() + 5000, stop = false, off = function () { stop = true; };
+  ["touchstart", "wheel", "keydown", "click"].forEach(function (k) { window.addEventListener(k, off, { once: true, passive: true }); });
+  (function step() {
+    if (stop) return;
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && Date.now() < end) setTimeout(step, 100);
+  })();
+}
 function logout() {
+  OUT = true;
   localStorage.removeItem("pw");
   localStorage.removeItem("dk");
   localStorage.removeItem("du");
@@ -239,8 +289,11 @@ function loadAll() {
     $("login").style.display = "none";
     $("main").style.display = "block";
     document.body.classList.add("adm");
+    var y = placeBack();
+    if (linkOpen()) y = 0;
     tabs();
     draw();
+    scrollBack(y);
     badges();
     if (!badges.t) badges.t = setInterval(function () { if (ROLE == "admin" && !document.hidden) badges(); }, 180000);
   }).catch(function (e) {
@@ -1318,7 +1371,7 @@ function rTry() {
   api("/api/admin/trials").then(function (l) {
     TR = Array.isArray(l) ? l : []; TRLOAD = true;
     BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length; tabs();
-    if (T == TAB_TRY) listTry();
+    if (T == TAB_TRY) { listTry(); linkTrial(); }
   }).catch(function (e) {
     if (T != TAB_TRY) return;
     $("trlist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
@@ -1363,12 +1416,16 @@ function tryDel(id) {
   api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); listTry(); }).catch(fail);
 }
 function tryDev(mac) { go(TAB_DEV); DQ = mac; rD(); }
+// the page of the server where the seller makes the trial, by the id of the server (the Worker has the same for Telegram: TR_PAGES)
+var TRPG = { "1795411085883": "shamna", "1795415905772": "look", "1795414703732": "blue", "1795416019044": "zain", "1795415929601": "tango", "1": "var",
+  "1795415945481": "temo", "1795416003683": "neo", "1795415966469": "delta", "1795416045593": "and33" };
 // the trial is given as a user name and a password on the chosen server, or as an M3U link (the owner, 2026-12-14)
 function tryAdd(id, t) {
   var x = trOf(id); if (!x) return;
   TRID = id; TRT = t || "server";
   var tab = function (k, label) { return '<button type="button" class="chip' + (TRT == k ? " on" : "") + '" onclick="tryAdd(' + id + ',\'' + k + '\')">' + label + '</button>'; };
   modal('<h3 style="margin:0 0 6px">＋ أضف التجربة</h3><div class="meta">على <b class="mono">' + esc(x.mac) + '</b> · سيرفر <b>' + esc(x.sname || plSrvName(x.server)) + '</b></div>' +
+    (TRPG[x.server] ? '<a class="btn" id="trweb" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="' + esc(WTP[TRPG[x.server]]) + '" target="_blank" rel="noopener">🌐 افتح موقع ' + esc(x.sname || plSrvName(x.server)) + '</a>' : "") +
     '<div class="chips" style="margin:8px 0 2px">' + tab("server", "اسم مستخدم وكلمة مرور") + tab("m3u", "رابط M3U") + '</div>' +
     (TRT == "m3u" ? '<label>رابط M3U</label><input type="text" id="trl" class="mono" autocomplete="off" autocapitalize="off" placeholder="http://...">'
       : '<label>اسم المستخدم</label><input type="text" id="tru" class="mono" autocomplete="off" autocapitalize="off">' +
