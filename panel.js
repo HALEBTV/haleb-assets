@@ -1342,7 +1342,10 @@ function listTry() {
       '<div class="meta">' + info.join(" · ") + '</div>' +
       (x.phone ? '<div class="meta">واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b></div>' : "") +
       '<div class="meta">' + (x.before ? "طلب تجربة قبل هيك " + x.before + " مرة" : "أول طلب لهالجهاز") + '</div>' +
+      (x.status == "done" && Date.now() < Date.parse(x.done) + DAY ? '<div class="meta">⏰ تنتهي التجربة ' + fmt(new Date(Date.parse(x.done) + DAY).toISOString()) + ' · رسالة تلقائية قبلها بنصف ساعة</div>' : "") +
+      (d.msg && d.msg.text ? '<div class="msgnow"><b>✉ آخر رسالة أرسلتها (' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(d.msg.text) + '</div>' : "") +
       '<div class="acts">' + (x.status == "new" ? '<button class="btn pri" onclick="tryAdd(' + x.id + ')">＋ أضف التجربة</button><button class="btn" onclick="trySet(' + x.id + ',\'no\')">رفض</button>' : '') +
+      (msgOk() ? '<button class="btn" onclick="tryMsg(' + x.id + ')">✉ أرسل رسالة للجهاز</button>' : '') +
       '<button class="btn" onclick="tryDev(\'' + x.mac + '\')">الجهاز</button>' +
       (x.status != "new" ? '<button class="btn x" onclick="tryDel(' + x.id + ')">حذف</button>' : '') + '</div></div>';
   }).join("");
@@ -1387,6 +1390,51 @@ function trySave() {
     d.playlists = list; d.mine = true;
     return trySet(x.id, "done");
   }).then(function () { closeModal(); say("تمت إضافة التجربة على الجهاز"); }).catch(function (er) { if (b) b.disabled = false; fail(er); });
+}
+
+// v37: a message to the device of a trial request, with ready texts (the owner, 2026-12-15). It goes the way of every message to a
+// device (/api/admin/message), so the app shows it once with «تمام». The text can be changed before it is sent.
+var TMID = 0;
+var TMSG = [["added", "✅ تمت الإضافة"], ["got", "📩 استلمنا الطلب"], ["ending", "⏰ قاربت على الانتهاء"], ["ended", "🔔 انتهت التجربة"], ["other", "🔄 اختر سيرفراً آخر"], ["no", "🚫 اعتذار"], ["free", "✏️ رسالة من عندك"]];
+function tryText(k, x) {
+  var srv = x.sname || plSrvName(x.server) || "", on = srv ? " على سيرفر «" + srv + "»" : "", ph = String((C && C.contactPhone) || "").replace(/[^0-9]/g, "");
+  var wa = ph ? " عبر واتساب:\n\u200e+" + ph : " عبر واتساب.", bye = "\n\nمع تحيات مركز حلب سات";
+  if (k == "added") return "أهلاً بك 🌟\nتمت إضافة تجربة مجانية لمدة 24 ساعة" + on + ".\nنتمنى لك مشاهدة ممتعة.\n\nلتثبيت الاشتراك يرجى التواصل معنا" + wa + bye;
+  if (k == "got") return "أهلاً بك 🌟\nاستلمنا طلب التجربة المجانية" + on + "، وسيتم تفعيلها على جهازك في أقرب وقت.\n\nللاستفسار تواصل معنا" + wa + bye;
+  if (k == "ending") return "تجربتك المجانية" + on + " قاربت على الانتهاء ⏰\nحتى لا تنقطع عنك المشاهدة، ثبّت اشتراكك الآن بالتواصل معنا" + wa + bye;
+  if (k == "ended") return "انتهت تجربتك المجانية" + on + ".\nنتمنى أن تكون الخدمة قد نالت إعجابك.\n\nللاشتراك ومعرفة الباقات المتوفرة تواصل معنا" + wa + bye;
+  if (k == "other") return "أهلاً بك 🌟\nالتجربة المجانية" + on + " غير متاحة حالياً.\nتواصل معنا لنجهّز لك تجربة على سيرفر آخر" + wa + bye;
+  if (k == "no") return "أهلاً بك،\nنعتذر، لم نتمكن من تفعيل التجربة المجانية على جهازك.\n\nللاستفسار أو الاشتراك تواصل معنا" + wa + bye;
+  return "";
+}
+function tryMsg(id) {
+  var x = trOf(id); if (!x) return;
+  TMID = id;
+  modal('<h3 style="margin:0 0 6px">✉ رسالة إلى الجهاز</h3><div class="meta"><b class="mono">' + esc(x.mac) + '</b> · سيرفر <b>' + esc(x.sname || plSrvName(x.server)) + '</b></div>' +
+    '<div class="chips wrap" id="tmch" style="margin:10px 0 4px"></div>' +
+    '<textarea id="msgtext" maxlength="1000" style="min-height:210px" placeholder="اكتب الرسالة..."></textarea>' +
+    '<div class="meta">بتقدر تعدّل النص قبل الإرسال. تظهر للزبون داخل التطبيق مرة واحدة مع زر «تمام».</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="tryMsgSend()">إرسال</button></div>');
+  tryTpl(x.status == "done" ? "added" : (x.status == "no" ? "no" : "got"));
+}
+function tryTpl(k) {
+  var x = trOf(TMID), t = $("msgtext"); if (!x || !t) return;
+  $("tmch").innerHTML = TMSG.map(function (m) { return '<button type="button" class="chip' + (m[0] == k ? " on" : "") + '" onclick="tryTpl(\'' + m[0] + '\')">' + m[1] + '</button>'; }).join("");
+  t.value = tryText(k, x); t.scrollTop = 0;
+  if (k == "free") t.focus();
+}
+function tryMsgSend() {
+  var x = trOf(TMID), t = $("msgtext"), text = t ? t.value.trim() : "";
+  if (!x) return;
+  if (!text) { say("اكتب الرسالة أولاً"); return; }
+  var b = $("msggo"); if (b) b.disabled = true;
+  msgPut([x.mac], text).then(function (r) {
+    if (!r || !r.changed) { if (b) b.disabled = false; say("الجهاز غير موجود في القائمة، لم تُرسل الرسالة"); return; }
+    closeModal(); if (T == TAB_TRY) listTry(); say("تم إرسال الرسالة للجهاز ✓");
+  }).catch(function (e) {
+    if (b) b.disabled = false;
+    if (e && e.message === "503") say("الرسائل غير مفعّلة بعد على الخادم"); else fail(e);
+  });
 }
 
 // «الأعطال»: what the apps reported by themselves. Nothing of this is shown to the customer.
