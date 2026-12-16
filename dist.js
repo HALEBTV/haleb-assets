@@ -94,6 +94,7 @@ function modal(html) {
   m.innerHTML = '<div class="card">' + html + '</div>';
   m.addEventListener("click", function (e) { if (e.target === m) closeModal(); });
   document.body.appendChild(m);
+  bk(function () { return $("modal") === m; }, closeModal);
 }
 function closeModal() { var m = $("modal"); if (m) m.parentNode.removeChild(m); }
 
@@ -238,6 +239,7 @@ function dsNewForm() {
   DSNEW = !DSNEW;
   dsDraw();
   if (DSNEW && $("dsn")) $("dsn").focus();
+  if (DSNEW) bk(function () { return DSNEW; }, function () { DSNEW = false; dsDraw(); });
 }
 function dsCreate() {
   var name = $("dsn").value.trim(), phone = $("dsp").value.trim(), code = phoneOf($("dsc").value);
@@ -351,11 +353,13 @@ function dsOpen(id) {
   DSO[id] = !DSO[id];
   if (DSO[id]) { DSN[id] = 10; if (id != ME) dsLoadLog(id); }
   dsDraw();
+  if (DSO[id]) bk(function () { return DSO[id]; }, function () { DSO[id] = false; dsDraw(); });
 }
 // the form with his data (the name, the number, the keys) is behind a button: it is not what the seller looks for
 function dsEdit(id) {
   DSE[id] = !DSE[id];
   dsDraw();
+  if (DSE[id]) bk(function () { return DSE[id]; }, function () { DSE[id] = false; dsDraw(); });
 }
 // the log of his points says which devices he activated, for how long and when (the newest entry is the first)
 function dsLoadLog(id) {
@@ -660,9 +664,12 @@ function subOpen(w, m, id) {
     f = { id: "", type: plServers().length ? "server" : "m3u", name: "", server: "", user: "", pass: "", url: "" };
   }
   SUBF[m] = f;
+  // the details open with the form: two steps, the form on top
+  if (!d._open) bk(function () { return (subDev(w, m) || {})._open; }, function () { subDev(w, m)._open = false; subRedraw(w, m); });
   d._open = true;
   subRedraw(w, m);
   subFocus(m);
+  bk(function () { return SUBF[m] === f; }, function () { subCancel(w, m); });
 }
 function subCancel(w, m) {
   delete SUBF[m];
@@ -920,12 +927,14 @@ function dvPick(m) {
   // one reference for the whole tap, so that a double tap or a retry is paid once
   if (d._pick) d._ref = randRef();
   dvList();
+  if (d._pick) bk(function () { return (dvFind(m) || {})._pick; }, function () { dvFind(m)._pick = false; dvList(); });
 }
 function dvOpen(m) {
   var d = dvFind(m);
   if (!d) return;
   d._open = !d._open;
   dvList();
+  if (d._open) bk(function () { return (dvFind(m) || {})._open; }, function () { dvFind(m)._open = false; dvList(); });
 }
 function dvActivate(m, months) {
   var d = dvFind(m), p = null;
@@ -1007,6 +1016,7 @@ function dvToggleAdd(pre, force) {
   DVADD = force ? true : !DVADD;
   $("dvadd").innerHTML = DVADD ? dvAddForm(pre) : "";
   if (DVADD) $("dvm").focus();
+  if (DVADD) bk(function () { return DVADD && !!$("dvm"); }, function () { dvToggleAdd(); });
 }
 function dvAdd() {
   var m = normMac($("dvm").value);

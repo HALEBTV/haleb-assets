@@ -155,9 +155,48 @@ function tabs() {
     return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span>' + bd + '</button>';
   }).join("");
 }
+// v40: the Back button of the phone goes one step back inside the panel (the owner, 2026-12-16): it closes the box, then the details of the
+// device, then goes to the page before, and leaves the panel only from its first page. Every step that a tap opens is an entry of the
+// history with what undoes it; a step that was closed by hand meanwhile is passed over.
+var BKID = "b" + Date.now() + Math.floor(Math.random() * 1e6), BKI = 0, BKS = [null];
+try { history.scrollRestoration = "manual"; } catch (e) {}
+function bkLive(e) { try { return !!e && !e.done && e.alive(); } catch (x) { return false; } }
+function bk(alive, undo) {
+  var e = { alive: alive, undo: undo, done: false };
+  // the step on top was closed by hand: its entry serves for this one
+  if (BKI > 0 && !bkLive(BKS[BKI])) { BKS[BKI] = e; return; }
+  BKI++; BKS.length = BKI; BKS[BKI] = e;
+  try { history.pushState({ bk: BKID, i: BKI }, ""); } catch (x) {}
+}
+// the first page of the panel lies under any other that it opens on (a refresh, a button of Telegram)
+function bkStart() {
+  var s = history.state, under = !!(s && s.bk && s.i > 0);
+  if (BKI || (s && s.bk === BKID)) return;
+  try { history.replaceState({ bk: BKID, i: 0 }, ""); } catch (x) { return; }
+  if (T != TAB_NEW && !under) bk(function () { return T != TAB_NEW; }, function () { pageTo(null); });
+}
+function pageNow() { return { t: T, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, dd: DDF, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }; }
+function pageTo(p) {
+  closeModal(); navOpen(false);
+  SEL = {}; SELMODE = false;
+  if (p) { T = p.t; DF = p.df; DQ = p.dq; DSHOW = p.ds; DDF = p.dd; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl; } else { T = TAB_NEW; DQ = ""; }
+  tabs(); draw(); bulkBar(); window.scrollTo(0, 0); scrollBack(p ? p.y : 0);
+}
+window.addEventListener("popstate", function (ev) {
+  var s = ev.state, k = s && s.bk === BKID ? s.i : -1, did = false, j;
+  for (j = BKI; j > Math.max(k, 0); j--) if (bkLive(BKS[j])) { BKS[j].done = true; BKS[j].undo(); did = true; }
+  BKI = Math.max(k, 0);
+  if (did) return;
+  // an entry of the panel as it was before a refresh: the first page, once, then on
+  if (k < 0 && ROLE == "admin" && $("main").style.display == "block" && T != TAB_NEW) { pageTo(null); return; }
+  try { history.back(); } catch (e) {}
+});
 function go(n) {
+  var was = n != T ? pageNow() : null;
+  navOpen(false);
   if (n != T) { SEL = {}; SELMODE = false; if (isDevPage(n)) DQ = ""; }
-  T = n; tabs(); draw(); bulkBar(); navOpen(false); window.scrollTo(0, 0);
+  T = n; tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
+  if (was) bk(function () { return true; }, function () { pageTo(was); });
   // a page of devices that is opened after a while shows the devices as they are now (nothing is drawn again if nothing changed)
   if (isDevPage(n) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 }
@@ -172,7 +211,7 @@ function draw() {
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
 // instead of leaving the panel.
-var NAVO = false, NAVH = false;
+var NAVO = false;
 function navOpen(b) {
   b = !!b;
   if (b == NAVO) return;
@@ -182,15 +221,13 @@ function navOpen(b) {
   $("menub").setAttribute("aria-expanded", b ? "true" : "false");
   document.body.classList.toggle("navopen", b);
   if (b) {
-    try { history.pushState({ nav: 1 }, ""); NAVH = true; } catch (e) { NAVH = false; }
+    bk(function () { return NAVO; }, function () { navOpen(false); });
     var on = $("tabs").querySelector(".on");
     if (on) setTimeout(function () { if (NAVO) on.focus({ preventScroll: true }); }, 60);
   } else {
-    if (NAVH) { NAVH = false; try { history.back(); } catch (e) {} }
     $("menub").focus({ preventScroll: true });
   }
 }
-window.addEventListener("popstate", function () { if (NAVO) { NAVH = false; navOpen(false); } });
 document.addEventListener("keydown", function (e) { if (e.key == "Escape" && NAVO) navOpen(false); });
 // v38: a refresh of the page stays where the seller was: the page, its filter and the place in it (the owner, 2026-12-15). Kept for this
 // tab of the browser only; a panel that is closed and opened again starts from its first page.
@@ -217,7 +254,7 @@ var LINKTR = 0;
 function linkOpen() {
   var q = location.search, m = /[?&]trial=(\d+)/.exec(q), w = /[?&]go=web\b/.test(q);
   if (!m && !w) return false;
-  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
   if (w) { T = TAB_WEB; return true; }
   T = TAB_TRY; TRQ = "new"; LINKTR = Number(m[1]);
   return true;
@@ -291,6 +328,7 @@ function loadAll() {
     document.body.classList.add("adm");
     var y = placeBack();
     if (linkOpen()) y = 0;
+    bkStart();
     tabs();
     draw();
     scrollBack(y);
@@ -757,12 +795,14 @@ function pickD(m) {
   if (!d) return;
   d._pick = !d._pick;
   viewRedraw();
+  if (d._pick) bk(function () { return (find(m) || {})._pick; }, function () { find(m)._pick = false; viewRedraw(); });
 }
 function openD(m) {
   var d = find(m);
   if (!d) return;
   d._open = !d._open;
   viewRedraw();
+  if (d._open) bk(function () { return (find(m) || {})._open; }, function () { find(m)._open = false; viewRedraw(); });
 }
 function stopD(m) {
   var d = find(m);
@@ -922,6 +962,7 @@ function toggleAdd(pre, force) {
   ADD = force ? true : !ADD;
   $("dadd").innerHTML = ADD ? addForm(pre) : "";
   if (ADD) $("nm").focus();
+  if (ADD) bk(function () { return ADD && !!$("nm"); }, function () { toggleAdd(); });
 }
 function addDev() {
   var m = normMac($("nm").value);
@@ -939,10 +980,12 @@ function addDev() {
 }
 
 // the selection: one action for many devices (it is switched on in "خيارات")
+function bkSel() { bk(function () { return SELMODE; }, function () { SELMODE = false; SEL = {}; listD(); bulkBar(); }); }
 function toggleSel() {
   SELMODE = !SELMODE;
   if (!SELMODE) SEL = {};
   listD();
+  if (SELMODE) bkSel();
 }
 function selD(m, on) {
   if (on) SEL[m] = 1; else delete SEL[m];
@@ -962,6 +1005,7 @@ function clearSel() { SEL = {}; listD(); }
 function selBtn() {
   if (SELMODE) { SELMODE = false; SEL = {}; listD(); return; }
   SELMODE = true;
+  bkSel();
   selAll(true);
 }
 function bulkBar() {
@@ -1072,7 +1116,7 @@ function msgOpen(ms) {
   MSGTO = ms.slice();
   var one = MSGTO.length == 1 ? find(MSGTO[0]) : null;
   modal('<h3 style="margin:0 0 6px">رسالة إلى ' + (one ? esc(one.note || one.mac) : MSGTO.length + " جهاز") + '</h3>' +
-    '<div class="meta">تظهر للزبون داخل التطبيق مرة واحدة مع زر «تمام»: فوراً إن كان التطبيق مفتوحاً (خلال دقائق)، وإلا عند فتحه.</div>' +
+    '<div class="meta">تظهر للزبون داخل التطبيق مرة واحدة ولا تختفي إلا حين يضغط زر الموافقة: فوراً إن كان التطبيق مفتوحاً (خلال دقائق)، وإلا عند فتحه.</div>' +
     '<textarea id="msgtext" maxlength="1000" placeholder="اكتب الرسالة..."></textarea>' +
     '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="msgSend()">إرسال</button></div>');
   var t = $("msgtext"); if (t) t.focus();
@@ -1506,7 +1550,9 @@ function trySave() {
 var TMID = 0;
 var TMSG = [["added", "✅ تمت الإضافة"], ["got", "📩 استلمنا الطلب"], ["ending", "⏰ قاربت على الانتهاء"], ["ended", "🔔 انتهت التجربة"], ["other", "🔄 اختر سيرفراً آخر"], ["no", "🚫 اعتذار"], ["free", "✏️ رسالة من عندك"]];
 function tryText(k, x) {
-  var srv = x.sname || plSrvName(x.server) || "", on = srv ? " على سيرفر «" + srv + "»" : "", ph = String((C && C.contactPhone) || "").replace(/[^0-9]/g, "");
+  var srv = x.sname || plSrvName(x.server) || "", on = srv ? " على سيرفر «" + srv + "»" : "", 
+    // the customer of a distributor is sent to his distributor, like the QR code of the app and the automatic message
+    ph = String((x.dphone && (dsFind(x.dist) || {}).active !== false ? x.dphone : "") || (C && C.contactPhone) || "").replace(/[^0-9]/g, "");
   var wa = ph ? " عبر واتساب:\n\u200e+" + ph : " عبر واتساب.", bye = "\n\nمع تحيات مركز حلب سات";
   if (k == "added") return "أهلاً بك 🌟\nتمت إضافة تجربة مجانية لمدة 24 ساعة" + on + ".\nنتمنى لك مشاهدة ممتعة.\n\nلتثبيت الاشتراك يرجى التواصل معنا" + wa + bye;
   if (k == "got") return "أهلاً بك 🌟\nاستلمنا طلب التجربة المجانية" + on + "، وسيتم تفعيلها على جهازك في أقرب وقت.\n\nللاستفسار تواصل معنا" + wa + bye;
