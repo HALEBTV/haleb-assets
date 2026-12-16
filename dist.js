@@ -142,7 +142,7 @@ function dsReload(quiet) {
 
 function rDist() {
   $("view").innerHTML = '<div class="row" style="margin-bottom:10px"><button class="btn pri" style="flex:1" onclick="dsNewForm()">+ موزع جديد</button>' +
-    '<button class="btn" onclick="dsLog(\'\')">سجل النقاط</button><button class="btn sm" id="dsref" onclick="dsReload()" title="تحديث">↻</button></div>' +
+    '<button class="btn" onclick="dsLog(\'\')">سجل النقاط</button><button class="btn" onclick="go(TAB_MOV)">⇄ المنقولة</button><button class="btn sm" id="dsref" onclick="dsReload()" title="تحديث">↻</button></div>' +
     '<div id="dsnew"></div><div id="dssum"></div><div id="dsl"></div>';
   dsDraw();
   dsReload(true);

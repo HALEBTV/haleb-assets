@@ -10,7 +10,7 @@ var LR = ROLE;
 var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 15;
 // The menu has five entries (v41): the home page, the customers, the requests, the distributors, and «المزيد», which leads to the pages
 // that are not needed every day (SETP). The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16, TAB_MOV = 17;
 var NAV = [
   [TAB_HOME, "الرئيسية", "home"],
   [TAB_DEV, "الزبائن", "users"],
@@ -22,6 +22,7 @@ var NAV = [
 var SETP = [
   [TAB_NEW, "أجهزة جديدة", "فتحت التطبيق وتنتظر التفعيل", "newdev"],
   [TAB_EXP, "الأجهزة المنتهية", "من انتهى مؤخراً", "clock"],
+  [TAB_MOV, "الأجهزة المنقولة", "من مين لمين ومتى", "swap"],
   [TAB_MSG, "رسالة لكل المستخدمين", "تظهر مرة لكل زبون", "chat"],
   [TAB_FB, "آراء الزبائن", "التقييم والملاحظات", "star"],
   [TAB_SITE, "الموقع", "صفحة تحميل التطبيقات للزبائن وأرقامها", "globe"],
@@ -35,6 +36,7 @@ function setp(n) {
 }
 // the icons (one line each, drawn with a stroke like the ones of the login page)
 var IC = {
+  swap: '<path d="M4 8.5h14M14.5 5 18 8.5 14.5 12M20 15.5H6M9.500 12 6 15.500 9.500 19"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   tv: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
   list: '<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -213,7 +215,7 @@ function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_E
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
   if (T == TAB_HOME) rHome(); else if (T == TAB_ONE) rOne(); else if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
-  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_MOV) rMov(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (isReq(T)) $("view").insertAdjacentHTML("afterbegin", '<div class="rseg" id="rseg">' + segHtml() + '</div>');
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
@@ -867,6 +869,33 @@ function saveExp(m, v) {
   var iso = v + "T23:59:59.000Z";
   if (iso === d.expiry) return;
   quick(d, function () { d.expiry = iso; }, "تم تغيير تاريخ الانتهاء", { exp: true });
+}
+// ---- «الأجهزة المنقولة» (v45 + Worker v56): which device went from whom to whom, newest first; only in the seller's panel ----
+var MV = null, MVQ = "", MVF = "all", MVN = 50;
+var MVH = { admin: "نقلته أنت", code: "انضم برمز الموزع أو رابطه", dist: "أضافه الموزع", gone: "حُذف الموزع" };
+function rMov() {
+  MVN = 50;
+  $("view").innerHTML = '<div class="srch"><input type="text" id="mvq" value="' + esc(MVQ) + '" placeholder="ابحث: اسم، ماك، موزع..." oninput="MVQ=this.value;MVN=50;listMov()"></div>' +
+    '<div class="chips" id="mvch"></div><div id="mvlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  if (MV) listMov();
+  api("/api/admin/moves").then(function (l) { MV = Array.isArray(l) ? l : []; if (T == TAB_MOV) listMov(); }).catch(function (e) {
+    if (T == TAB_MOV) $("mvlist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function mvWho(id, name) { return id ? (dsFind(id) ? dLabel(dsFind(id)) : name || "موزع محذوف") : "أنا"; }
+function listMov() {
+  if (!MV || !$("mvlist")) return;
+  var q = MVQ.trim().toLowerCase(), n = function (f) { return MV.filter(function (x) { return f == "all" || (f == "admin" ? x.how == "admin" : x.how != "admin"); }); };
+  $("mvch").innerHTML = [["all", "الكل"], ["admin", "نقلتها أنا"], ["self", "انتقلت وحدها"]].map(function (c) {
+    return '<button type="button" class="chip' + (MVF == c[0] ? " on" : "") + '" onclick="MVF=\'' + c[0] + '\';MVN=50;listMov()">' + c[1] + ' <b>' + n(c[0]).length + '</b></button>';
+  }).join("");
+  var l = n(MVF).filter(function (x) { return !q || [x.mac, x.note, mvWho(x.src, x.sname), mvWho(x.dst, x.dname)].join(" ").toLowerCase().indexOf(q) >= 0; });
+  $("mvlist").innerHTML = l.length ? '<section class="list">' + l.slice(0, MVN).map(function (x) {
+    var row = '<span class="mvt"><b' + (x.note ? "" : ' class="mono"') + '>' + esc(x.note || x.mac) + '</b><small>' + esc(fmt(x.ts)) + '</small></span>' + (x.note ? '<small class="mono mvm">' + esc(x.mac) + '</small>' : "") +
+      '<span class="mvw"><i>من</i><b>' + esc(mvWho(x.src, x.sname)) + '</b><i>إلى</i><b class="to">' + esc(mvWho(x.dst, x.dname)) + '</b></span><small>' + (MVH[x.how] || "") + (x.here ? "" : " · الجهاز محذوف") + '</small>';
+    return x.here ? '<button type="button" class="mvr" onclick="openOne(\'' + esc(x.mac) + '\')">' + row + '</button>' : '<div class="mvr">' + row + '</div>';
+  }).join("") + '</section>' + (l.length > MVN ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="MVN+=50;listMov()">عرض المزيد (' + (l.length - MVN) + ')</button>' : "")
+    : '<div class="card"><small class="hint">' + (MV.length ? "لا توجد نتائج" : "لا توجد أجهزة منقولة بعد. من الآن يُسجَّل هنا كل جهاز ينتقل.") + '</small></div>';
 }
 // «نقل الجهاز» (one or a selection): from a distributor to another, or back to the seller. Chosen first, then confirmed.
 var MVM = [], MVT = null;
