@@ -738,6 +738,8 @@ function subSave(w, m) {
     if (w != "d" && list.length) d.mine = true;
     subRedraw(w, m);
     say(was ? "تم تحديث الاشتراك في مكانه" : "تمت إضافة الاشتراك");
+    // a new one given by the seller: the ready words for the customer come by themselves (v42)
+    if (!was && w != "d" && typeof msgAdded == "function") msgAdded(m, e);
   }).catch(function (er) {
     d._busy = false;
     subRedraw(w, m);

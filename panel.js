@@ -1122,21 +1122,110 @@ function subNow(d) {
   return dev + '<div class="subnow">📺 <b>الاشتراك الذي يعمل عليه:</b> ' + esc(d.sub.pk) + (d.sub.pu ? " · المستخدم <b class=\"mono\">" + esc(d.sub.pu) + "</b>" : "") +
     (end ? " · ينتهي " + end : "") + (d.sub.at ? ' <small class="hint">(منذ ' + esc(ago(d.sub.at)) + ')</small>' : "") + '</div>';
 }
+function MSGSHOW(d) { var p = rdPhone([d.mac]); return p ? d.msg.text.split(PMARK).join("\u200e+" + p) : d.msg.text; }
 function msgNow(d) {
   if (!d.msg || !d.msg.text) return "";
-  return '<div class="msgnow"><b>✉ رسالتك لهذا الجهاز (أُرسلت ' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(d.msg.text) +
+  return '<div class="msgnow"><b>✉ رسالتك لهذا الجهاز (أُرسلت ' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(MSGSHOW(d)) +
     '<div class="row" style="margin-top:6px"><button class="btn sm" onclick="msgClear([\'' + d.mac + '\'])">حذف الرسالة</button></div></div>';
+}
+// ---- ready texts for the messages inside the app (v42): a touch writes the text, the seller may change it before it is sent ----
+// The mark of the number is filled in by the Worker (v53) for every device: his distributor's number, else the seller's.
+var PMARK = "{رقم الواتساب}", MYT = null, RDK = "free", RDT = "msgtext", RDP = "", RDS = "";
+var RDY = [["try", "🎬 تمت إضافة تجربة"], ["new", "🆕 تم تفعيل الاشتراك"], ["soon", "⏰ قرّب يخلص"], ["over", "🔔 انتهى"], ["done", "✅ تم التجديد"], ["upd", "⬆️ حدّث التطبيق"], ["work", "🔧 صيانة"], ["ok", "👍 انحلّت المشكلة"], ["gift", "🎁 عرض أو تهنئة"], ["free", "✏️ من عندي"]];
+// a trial that was just added: his own words, without a number (the owner, 2026-12-16)
+function trialWords(on) {
+  return "🎬 تم تفعيل تجربتك المجانية" + on + "\nأغلق التطبيق وافتحه من جديد وابدأ المشاهدة.\n\n💬 لأي ملاحظة: الإعدادات ← «قيّم التطبيق»\n\n✨ متابعة ممتعة، مركز حلب سات";
+}
+function rdText(k) {
+  var wa = " عبر واتساب:\n" + PMARK, bye = "\n\nمع تحيات مركز حلب سات";
+  var on = RDS ? " على سيرفر «" + RDS + "»" : "", how = "\n\nلتشغيله: أغلق التطبيق وافتحه من جديد، ثم ابدأ المشاهدة.";
+  if (k == "try") return trialWords(on);
+  if (k == "new") return "أهلاً بك 🌟\nتم تفعيل اشتراكك" + on + " ✅" + how + "\nنتمنى لك مشاهدة ممتعة." + bye;
+  if (k == "soon") return "اشتراكك قارب على الانتهاء ⏰\nحتى لا تنقطع عنك المشاهدة، جدّد اشتراكك الآن بالتواصل معنا" + wa + bye;
+  if (k == "over") return "انتهى اشتراكك 🔔\nلتعود إليك المشاهدة، جدّد اشتراكك بالتواصل معنا" + wa + bye;
+  if (k == "done") return "تم تجديد اشتراكك ✅\nإن لم يظهر، أغلق التطبيق وافتحه من جديد.\nنتمنى لك مشاهدة ممتعة." + bye;
+  if (k == "upd") return "صدر تحديث جديد للتطبيق ⬆️\nللتحديث: الإعدادات ← ميزات التطبيق ← زر التحديث." + bye;
+  if (k == "work") return "نعمل حالياً على صيانة السيرفر 🔧\nستعود الخدمة في أقرب وقت، ونعتذر عن الإزعاج." + bye;
+  if (k == "ok") return "تم حل المشكلة 👍\nأغلق التطبيق وافتحه من جديد.\nإن بقيت المشكلة، تواصل معنا" + wa + bye;
+  if (k == "gift") return "عرض خاص 🎁\n(اكتب تفاصيل العرض أو التهنئة هنا)\n\nللاستفادة تواصل معنا" + wa + bye;
+  var m = /^my(\d+)$/.exec(k); return m && MYT && MYT[m[1]] ? MYT[m[1]].x : "";
+}
+// the number that this device would get; "" = not the same for all
+function rdPhone(ms) {
+  var last = null;
+  for (var i = 0; i < ms.length; i++) {
+    var d = find(ms[i]), x = d && d.dist && dsFind(d.dist), n = String((x && x.active !== false && x.phone) || (C && C.contactPhone) || "").replace(/[^0-9]/g, "");
+    if (last !== null && last !== n) return "";
+    last = n;
+  }
+  return last || "";
+}
+function rdFill(t) { return RDP ? t.split(PMARK).join("\u200e+" + RDP) : t; }
+function rdBox(id) {
+  return '<div class="chips wrap" id="rdch" style="margin:10px 0"></div>' +
+    '<textarea id="' + id + '" maxlength="1000" style="min-height:190px" placeholder="اكتب الرسالة..." oninput="rdNote()"></textarea>' +
+    '<div class="meta" id="rdnote"></div><div class="row" id="rdmy" style="margin-top:6px"></div>';
+}
+function rdInit(id, phone) {
+  RDT = id; RDP = phone; RDK = ""; if (id == "alltext") RDS = ""; rdDraw(); rdNote();
+  if (!MYT) api("/api/admin/texts").then(function (l) { MYT = Array.isArray(l) ? l : []; if ($("rdch")) rdDraw(); }).catch(function () { });
+}
+function rdDraw() {
+  var l = RDY.slice(0, -1).concat((MYT || []).map(function (m, i) { return ["my" + i, "⭐ " + m.t]; }), RDY.slice(-1)), my = /^my/.test(RDK);
+  $("rdch").innerHTML = l.map(function (m) { return '<button type="button" class="chip' + (m[0] == RDK ? " on" : "") + '" onclick="rdTpl(\'' + m[0] + '\')">' + esc(m[1]) + '</button>'; }).join("");
+  $("rdmy").innerHTML = MYT ? '<button type="button" class="btn sm" onclick="rdSave()">⭐ احفظها في رسائلي</button>' + (my ? '<button type="button" class="btn sm" onclick="rdDel()">حذف من رسائلي</button>' : "") : "";
+}
+function rdTpl(k) {
+  var t = $(RDT); if (!t) return;
+  RDK = k; t.value = rdFill(rdText(k)); t.scrollTop = 0; rdDraw(); rdNote();
+  if (k == "free") t.focus();
+}
+function rdNote() {
+  var t = $(RDT), e = $("rdnote"); if (!t || !e) return;
+  e.textContent = t.value.indexOf(PMARK) >= 0 ? "مكان «" + PMARK + "» يظهر لكل زبون رقم موزعه، أو رقمك إن لم يكن له موزع." : "";
+}
+function rdPut(l, text) { return api("/api/admin/texts", "PUT", l).then(function (r) { MYT = Array.isArray(r) ? r : l; if ($("rdch")) rdDraw(); say(text); }).catch(fail); }
+function rdSave() {
+  var t = $(RDT), x = t ? t.value.trim() : "", at = /^my(\d+)$/.exec(RDK), cur = at && MYT[at[1]];
+  if (!x) { say("اكتب الرسالة أولاً"); return; }
+  if (MYT.length >= 40 && !cur) { say("عندك 40 رسالة محفوظة، احذف واحدة أولاً"); return; }
+  var n = prompt("اسم الرسالة (يظهر على الزر):", cur ? cur.t : ""); n = n ? n.trim() : "";
+  if (!n) return;
+  // the number of this customer does not stay in the saved text
+  if (RDP) x = x.split("\u200e+" + RDP).join(PMARK);
+  var l = MYT.slice(), k = -1;
+  l.forEach(function (m, i) { if (m.t == n) k = i; });
+  if (k >= 0) l[k] = { t: n, x: x }; else { l.push({ t: n, x: x }); k = l.length - 1; }
+  RDK = "my" + k;
+  rdPut(l, "تم حفظ الرسالة ⭐");
+}
+function rdDel() {
+  var at = /^my(\d+)$/.exec(RDK); if (!at || !MYT[at[1]] || !confirm("حذف «" + MYT[at[1]].t + "» من رسائلي؟")) return;
+  var l = MYT.slice(); l.splice(Number(at[1]), 1); RDK = "";
+  rdPut(l, "تم الحذف");
 }
 // the box of a message: to one device (from its card) or to the devices that are selected
 var MSGTO = [];
-function msgOpen(ms) {
+function msgAdded(m, e) { if (msgOk() && find(m)) msgOpen([m], "try", isSrv(e) ? plSrvName(e.server) || "" : ""); }
+// [k]: the ready text to begin with, [srv]: the server that was given just now
+function msgOpen(ms, k, srv) {
   MSGTO = ms.slice();
   var one = MSGTO.length == 1 ? find(MSGTO[0]) : null;
-  modal('<h3 style="margin:0 0 6px">رسالة إلى ' + (one ? esc(one.note || one.mac) : MSGTO.length + " جهاز") + '</h3>' +
-    '<div class="meta">تظهر للزبون داخل التطبيق مرة واحدة ولا تختفي إلا حين يضغط زر الموافقة: فوراً إن كان التطبيق مفتوحاً (خلال دقائق)، وإلا عند فتحه.</div>' +
-    '<textarea id="msgtext" maxlength="1000" placeholder="اكتب الرسالة..."></textarea>' +
-    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="msgSend()">إرسال</button></div>');
-  var t = $("msgtext"); if (t) t.focus();
+  var lp = one && one.playlists[one.playlists.length - 1];
+  RDS = srv != null ? srv : (lp && isSrv(lp) ? plSrvName(lp.server) || "" : "");
+  modal((k ? '<div class="rdok">✅ انضاف الاشتراك. خبّر الزبون:</div>' : "") + '<h3 style="margin:0 0 6px">رسالة إلى ' + (one ? esc(one.note || one.mac) : MSGTO.length + " جهاز") + '</h3>' +
+    '<div class="meta">تظهر للزبون داخل التطبيق مرة واحدة، ولا تختفي حتى يضغط «موافق».</div>' + rdBox("msgtext") +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="msggo" onclick="msgSend()">إرسال للجهاز</button>' +
+    (one ? '<button class="btn" id="msgcp" onclick="msgCopy()">📋 نسخ للواتساب</button>' : "") + '</div>');
+  rdInit("msgtext", rdPhone(MSGTO));
+  if (k) rdTpl(k);
+}
+// the same words for the chat where the customer has written (the owner, 2026-12-16); with his number the chat opens by itself
+function msgCopy() {
+  var t = $("msgtext"), x = t ? t.value.trim() : "", d = find(MSGTO[0]);
+  if (!x) { say("اكتب الرسالة أولاً"); return; }
+  copyText(x);
+  if (d && d.phone && waPhone(d)) window.open(waUrl(waPhone(d), x), "_blank");
 }
 function msgSel() {
   var ms = [], k;
@@ -1266,9 +1355,21 @@ function rSrv() {
 }
 // The message that every user of the app receives.
 function rMsg() {
-  $("view").innerHTML = '<div class="card"><small class="hint">تصل هذه الرسالة إلى كل من يستعمل التطبيق.</small>' +
-    '<label>نص الرسالة</label><input type="text" value="' + esc(MSG) + '" oninput="MSG=this.value">' +
-    '<div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveC()">حفظ الرسالة</button></div></div>';
+  // what is written here is sent only by its own button (MSG is what the customers get; another page's save sends MSG again)
+  $("view").innerHTML = '<div class="card"><small class="hint">تصل هذه الرسالة مرة واحدة إلى كل من يستعمل التطبيق، وإلى كل زبون جديد ما دامت محفوظة هنا.</small>' + rdBox("alltext") +
+    '<div class="row" style="margin-top:12px"><button class="btn pri" id="allgo" onclick="allSend()">إرسال للكل</button>' + (MSG ? '<button class="btn" onclick="allStop()">إيقاف الرسالة الحالية</button>' : "") + '</div></div>';
+  $("alltext").value = MSG;
+  rdInit("alltext", "");
+}
+function allSend() {
+  var x = $("alltext").value.trim();
+  if (!x) { say("اكتب الرسالة أولاً"); return; }
+  if (!confirm("إرسال هذه الرسالة إلى كل المستخدمين؟\n\n" + x)) return;
+  MSG = x; saveC(); rMsg();
+}
+function allStop() {
+  if (!confirm("إيقاف الرسالة الحالية؟ لن تصل إلى من لم يفتح التطبيق بعد.")) return;
+  MSG = ""; saveC(); rMsg();
 }
 // The version of the app and the address that it is updated from.
 function rUpd() {
@@ -1642,7 +1743,7 @@ function listTry() {
       (x.dname ? '<div class="meta dof">👤 تابع للموزع: <b>' + esc(x.dname + " (" + x.dcode + ")") + '</b>' + (x.dphone ? ' · <span class="mono" dir="ltr" style="unicode-bidi:isolate">+' + esc(x.dphone) + '</span>' : "") + '</div>' : "") +
       '<div class="meta">' + (x.before ? "طلب تجربة قبل هيك " + x.before + " مرة" : "أول طلب لهالجهاز") + '</div>' +
       (x.status == "done" && Date.now() < Date.parse(x.done) + DAY ? '<div class="meta">⏰ تنتهي التجربة ' + fmt(new Date(Date.parse(x.done) + DAY).toISOString()) + ' · رسالة تلقائية قبلها بنصف ساعة</div>' : "") +
-      (d.msg && d.msg.text ? '<div class="msgnow"><b>✉ آخر رسالة أرسلتها (' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(d.msg.text) + '</div>' : "") +
+      (d.msg && d.msg.text ? '<div class="msgnow"><b>✉ آخر رسالة أرسلتها (' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(MSGSHOW(d)) + '</div>' : "") +
       '<div class="acts">' + (x.status == "new" ? '<button class="btn pri" onclick="tryAdd(' + x.id + ')">＋ أضف التجربة</button><button class="btn" onclick="trySet(' + x.id + ',\'no\')">رفض</button>' : '') +
       (msgOk() ? '<button class="btn" onclick="tryMsg(' + x.id + ')">✉ أرسل رسالة للجهاز</button>' : '') +
       (x.dphone ? '<a class="btn go" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(waUrl(x.dphone, tryFwd(x, note))) + '">↪ حوّل للموزع</a>' : "") +
@@ -1712,7 +1813,7 @@ function tryText(k, x) {
     // the customer of a distributor is sent to his distributor, like the QR code of the app and the automatic message
     ph = String((x.dphone && (dsFind(x.dist) || {}).active !== false ? x.dphone : "") || (C && C.contactPhone) || "").replace(/[^0-9]/g, "");
   var wa = ph ? " عبر واتساب:\n\u200e+" + ph : " عبر واتساب.", bye = "\n\nمع تحيات مركز حلب سات";
-  if (k == "added") return "أهلاً بك 🌟\nتمت إضافة تجربة مجانية لمدة 24 ساعة" + on + ".\nنتمنى لك مشاهدة ممتعة.\n\nلتثبيت الاشتراك يرجى التواصل معنا" + wa + bye;
+  if (k == "added") return trialWords(on);
   if (k == "got") return "أهلاً بك 🌟\nاستلمنا طلب التجربة المجانية" + on + "، وسيتم تفعيلها على جهازك في أقرب وقت.\n\nللاستفسار تواصل معنا" + wa + bye;
   if (k == "ending") return "تجربتك المجانية" + on + " قاربت على الانتهاء ⏰\nحتى لا تنقطع عنك المشاهدة، ثبّت اشتراكك الآن بالتواصل معنا" + wa + bye;
   if (k == "ended") return "انتهت تجربتك المجانية" + on + ".\nنتمنى أن تكون الخدمة قد نالت إعجابك.\n\nللاشتراك ومعرفة الباقات المتوفرة تواصل معنا" + wa + bye;
