@@ -24,7 +24,7 @@ var SETP = [
   [TAB_EXP, "الأجهزة المنتهية", "من انتهى مؤخراً", "clock"],
   [TAB_MOV, "الأجهزة المنقولة", "من مين لمين ومتى", "swap"],
   [TAB_MSG, "رسالة لكل المستخدمين", "تظهر مرة لكل زبون", "chat"],
-  [TAB_FB, "آراء الزبائن", "التقييم والملاحظات", "star"],
+  [TAB_FB, "تقييم العملاء", "التقييم والملاحظات", "star"],
   [TAB_SITE, "الموقع", "صفحة تحميل التطبيقات للزبائن وأرقامها", "globe"],
   [TAB_SRV, "السيرفرات", "الباقات التي يعرضها التطبيق", "server"],
   [TAB_UPD, "تحديث التطبيق", "رقم الإصدار ورابط التحديث", "upd"],
@@ -1236,7 +1236,6 @@ function rdDel() {
 }
 // the box of a message: to one device (from its card) or to the devices that are selected
 var MSGTO = [];
-function msgAdded(m, e) { if (msgOk() && find(m)) msgOpen([m], "try", isSrv(e) ? plSrvName(e.server) || "" : ""); }
 // [k]: the ready text to begin with, [srv]: the server that was given just now
 function msgOpen(ms, k, srv) {
   MSGTO = ms.slice();
@@ -1311,7 +1310,8 @@ function listFb() {
   FB.forEach(function (f) { if (!f.seen) fresh++; if (f.stars) { sum += f.stars; rated++; } });
   var chip = function (q, label) { return '<button type="button" class="chip' + (FBQ == q ? " on" : "") + '" onclick="FBQ=\'' + q + '\';listFb()">' + label + '</button>'; };
   $("fbbar").innerHTML = '<div class="chips">' + chip("all", "الكل <b>" + all + "</b>") + chip("new", "جديد <b>" + fresh + "</b>") +
-    (rated ? '<span class="chip fbavg">متوسط التقييم <b>' + (Math.round(sum / rated * 10) / 10) + '</b> <span class="fbst"><span class="on">★</span></span></span>' : "") + '</div>';
+    (rated ? '<span class="chip fbavg">متوسط التقييم <b>' + (Math.round(sum / rated * 10) / 10) + '</b> <span class="fbst"><span class="on">★</span></span></span>' : "") +
+    '</div>' + (FB.some(function (f) { return f.text && f.stars; }) ? '<button type="button" class="btn" id="fbshb" style="width:100%;margin:8px 0 10px" onclick="fbShot()">📸 وضع التصوير</button>' : "");
   var l = FB.filter(function (f) { return FBQ != "new" || !f.seen; });
   if (!l.length) { $("fblist").innerHTML = '<div class="card"><small class="hint">' + (all ? "لا يوجد جديد." : "لم تصل أي ملاحظة بعد.") + '</small></div>'; return; }
   $("fblist").innerHTML = l.map(function (f) {
@@ -1331,6 +1331,24 @@ function listFb() {
       '<button class="btn x" onclick="fbDel(' + f.id + ')">حذف</button></div></div>';
   }).join("");
 }
+// v47: the page as he may show it: real words and stars of the customers only, without MAC, name, subscription or buttons. He takes the
+// screenshot himself; a touch on a card leaves it out, Back or a touch on the title ends it. (the owner, 2026-12-16)
+function fbShot() {
+  var n = 0, sum = 0;
+  FB.forEach(function (f) { if (f.stars) { n++; sum += f.stars; } });
+  var avg = Math.round(sum / n * 10) / 10, b = document.createElement("div");
+  b.id = "fbshot";
+  b.innerHTML = '<div class="fsh" onclick="fbShotEnd()"><span class="lg-logo" role="img" aria-label="حلب سات"></span><div><b>تقييم العملاء</b><span>حلب سات · HALEB TV</span></div></div>' +
+    '<div class="fsa"><b>' + avg + '</b><div>' + starsOf(Math.round(avg)) + '<span>متوسط تقييم عملائنا من 5</span></div></div>' +
+    FB.filter(function (f) { return f.text && f.stars; }).map(function (f) {
+      var d = find(f.mac) || {}, place = placeOf({ country: f.country || d.country || "" });
+      return '<div class="fsc" onclick="this.remove()"><div class="fst">' + starsOf(f.stars) + '<span>' + (place || "") + '</span></div><p>' + esc(f.text) + '</p></div>';
+    }).join("");
+  document.body.appendChild(b); document.body.classList.add("shot");
+  bk(function () { return !!$("fbshot"); }, fbShotEnd);
+  say("اضغط على أي رأي لتخفيه · للخروج زر الرجوع");
+}
+function fbShotEnd() { var b = $("fbshot"); if (b) b.remove(); document.body.classList.remove("shot"); }
 function fbOf(id) { for (var i = 0; i < FB.length; i++) if (FB[i].id == id) return FB[i]; return null; }
 function fbSeen(id) {
   api("/api/admin/feedback", "PUT", { id: id, seen: true }).then(function () { var f = fbOf(id); if (f) f.seen = true; listFb(); }).catch(fail);

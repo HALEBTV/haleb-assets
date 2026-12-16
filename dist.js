@@ -632,8 +632,8 @@ function subForm(w, d) {
   } else {
     h += '<input class="mono" type="text" placeholder="http://...get.php?username=...&password=..." value="' + esc(f.url) + '" autocapitalize="off" autocomplete="off" spellcheck="false" oninput="subEd(' + k + ',\'url\',this.value)"' + enter + '>';
   }
-  h += '<input type="text" maxlength="60" placeholder="' + (srv ? "الاسم (فارغ = اسم السيرفر)" : "الاسم (اختياري)") + '" value="' + esc(f.name) + '" oninput="subEd(' + k + ',\'name\',this.value)"' + enter + '>' +
-    '<div class="row"><button class="btn ' + (upd ? "go" : "pri") + '" style="flex:1" onclick="subSave(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>' + (upd ? "حفظ التحديث" : "إضافة الاشتراك") + '</button>' +
+  h += '<input type="text" maxlength="60" placeholder="' + (srv ? "الاسم (فارغ = اسم السيرفر)" : "الاسم (اختياري)") + '" value="' + esc(f.name) + '" oninput="subEd(' + k + ',\'name\',this.value)"' + enter + '>' + (subMsgOn(w, f) ? subMsgBox(m, f) : "") +
+    '<div class="row"><button class="btn ' + (upd ? "go" : "pri") + '" style="flex:1" onclick="subSave(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>' + (upd ? "حفظ التحديث" : subMsgOn(w, f) && f.mk ? "إضافة الاشتراك وإرسال الرسالة" : "إضافة الاشتراك") + '</button>' +
     '<button class="btn" onclick="subCancel(' + W + ',' + k + ')"' + (d._busy ? " disabled" : "") + '>إلغاء</button></div></div>';
   return h;
 }
@@ -685,6 +685,36 @@ function subType(w, m, t) {
 }
 function subEd(m, k, v) {
   if (SUBF[m]) SUBF[m][k] = v;
+  var t = document.getElementById("sbm-" + kid(m));
+  if (t && SUBF[m] && k != "mt" && SUBF[m].mt == null) t.value = subMsgText(SUBF[m]);
+}
+// v48: the message goes together with a new subscription that the seller gives, in one press (the owner, 2026-12-16). f.mk: "try" a trial,
+// "new" a subscription, "" no message; f.mh: how long the trial is; f.mt: the words when he changed them, else null
+function subMsgOn(w, f) { return w != "d" && !f.id && typeof msgOk == "function" && msgOk(); }
+var SUBH = ["24 ساعة", "12 ساعة", "6 ساعات", "3 ساعات", "يومين", "3 أيام"];
+function subMsgText(f) {
+  var s = f.type == "server" && f.server ? plSrvName(f.server) || "" : "";
+  if (f.mk == "try") return "🎬 تمت إضافة باقة تجريبية" + (s ? "\n📡 على سيرفر: " + s : "") + "\n⏱ المدة: " + f.mh + "\n▶️ أغلق التطبيق وافتحه من جديد وابدأ المشاهدة\n✨ نرجو أن تنال إعجابكم ✨";
+  if (f.mk == "new") return "🆕 تم تفعيل اشتراكك" + (s ? "\n📡 على سيرفر: " + s : "") + "\n▶️ أغلق التطبيق وافتحه من جديد وابدأ المشاهدة\n✨ نتمنى لكم مشاهدة ممتعة ✨";
+  return "";
+}
+function subMsgBox(m, f) {
+  if (f.mk == null) { f.mk = "try"; f.mh = SUBH[0]; f.mt = null; }
+  var k = "'" + m + "'";
+  var c = function (v, t) { return '<button type="button" class="chip' + (f.mk == v ? " on" : "") + '" onclick="subMk(' + k + ',\'' + v + '\')">' + t + '</button>'; };
+  return '<div class="sbm"><div class="sbf-h">✉ الرسالة التي تصل الزبون مع الاشتراك</div><div class="chips">' + c("try", "🎬 تجربة") + c("new", "🆕 اشتراك") + c("", "بدون رسالة") + '</div>' +
+    (f.mk == "try" ? '<label class="sbh2">مدة التجربة<select onchange="subMh(' + k + ',this.value)">' + SUBH.map(function (x) { return '<option' + (x == f.mh ? " selected" : "") + '>' + x + '</option>'; }).join("") + '</select></label>' : "") +
+    (f.mk ? '<textarea id="sbm-' + kid(m) + '" maxlength="1000" oninput="subEd(' + k + ',\'mt\',this.value)">' + esc(f.mt == null ? subMsgText(f) : f.mt) + '</textarea>' +
+      '<button type="button" class="btn sm" onclick="subMcopy(' + k + ')">📋 نسخ للواتساب</button>' : "") + '</div>';
+}
+function subMk(m, v) { var f = SUBF[m]; if (!f) return; f.mk = v; f.mt = null; subRedraw("a", m); }
+function subMh(m, v) { var f = SUBF[m]; if (!f) return; f.mh = v; f.mt = null; subEd(m, "mh", v); }
+function subMcopy(m) {
+  var f = SUBF[m], d = find(m); if (!f) return;
+  var x = String(f.mt == null ? subMsgText(f) : f.mt).trim();
+  if (!x) { say("اكتب الرسالة أولاً"); return; }
+  copyText(x);
+  if (d && d.phone && waPhone(d)) window.open(waUrl(waPhone(d), x), "_blank");
 }
 
 // what is sent for a form: null (and the reason is said) when it is not complete
@@ -728,18 +758,23 @@ function subSave(w, m) {
   if (!d || !f || d._busy) return;
   var e = subEntry(w, d, f);
   if (!e) return;
-  var was = f.id ? subFind(d, f.id) : null;
+  var was = f.id ? subFind(d, f.id) : null, text = "", sent = null;
+  if (subMsgOn(w, f) && f.mk) {
+    text = String(f.mt == null ? subMsgText(f) : f.mt).trim();
+    if (!text) { say("اكتب الرسالة أو اختر «بدون رسالة»"); return; }
+  }
   var list = was ? d.playlists.map(function (p) { return p.id === f.id ? e : p; }) : d.playlists.concat([e]);
   d._busy = true;
   subRedraw(w, m);
   subPut(w, d, list).then(function () {
+    // the subscription is saved: a message that fails must not make him add it a second time
+    if (text) return msgPut([m], text).then(function (r) { sent = !!(r && r.changed); }, function () { sent = false; });
+  }).then(function () {
     d._busy = false; d.playlists = list; delete SUBF[m];
     // the seller gave a subscription: the server marks the device as his (v35)
     if (w != "d" && list.length) d.mine = true;
     subRedraw(w, m);
-    say(was ? "تم تحديث الاشتراك في مكانه" : "تمت إضافة الاشتراك");
-    // a new one given by the seller: the ready words for the customer come by themselves (v42)
-    if (!was && w != "d" && typeof msgAdded == "function") msgAdded(m, e);
+    say(was ? "تم تحديث الاشتراك في مكانه" : sent ? "انضاف الاشتراك ووصلت الرسالة للجهاز ✓" : sent === false ? "انضاف الاشتراك، بس الرسالة ما انبعتت: ابعتها من زر «✉ رسالة»" : "تمت إضافة الاشتراك");
   }).catch(function (er) {
     d._busy = false;
     subRedraw(w, m);
