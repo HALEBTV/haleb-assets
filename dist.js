@@ -483,7 +483,7 @@ function qTokens(q) {
 }
 function devMatch(d, toks, withOwner) {
   if (!toks.length) return true;
-  var t = [d.mac, d.mac.replace(/:/g, ""), d.key || "", d.note || ""], hay, i;
+  var t = [d.mac, d.mac.replace(/:/g, ""), d.key || "", d.note || "", d.phone || "", String(d.phone || "").replace(/\D/g, "").replace(/^0+/, "")], hay, i;
   d.playlists.forEach(function (p) { t.push(subText(p)); });
   // the subscription the app plays now (its package and user), also when it was typed in the app and not given here
   if (d.sub && d.sub.pk) t.push(d.sub.pk + " " + (d.sub.pu || ""));
@@ -503,6 +503,8 @@ function passFilter(d, f) {
   if (f == "subs") return d.playlists.length > 0;
   if (f == "soon") return isSoon(d);
   if (f == "fresh") return isFresh(d);
+  if (f == "two") return isTwo(d);
+  if (f == "over") return isOver(d);
   if (f == "online") return isOnline(d);
   if (f == "upd" || f == "old") return typeof verState == "function" && verState(d) == f;
   return d._st == f;
@@ -657,7 +659,7 @@ function subOpen(w, m, id) {
     f = isSrv(p) ? { id: id, type: "server", name: p.name || "", server: String(p.server), user: p.user || "", pass: p.pass || "", url: "" }
       : { id: id, type: "m3u", name: p.name || "", server: "", user: "", pass: "", url: p.url || "" };
   } else if (SUBF[m] && !SUBF[m].id) {
-    d._open = true;
+    if (!(w == "a" && T == TAB_ONE)) d._open = true;
     subRedraw(w, m); subFocus(m);
     return;
   } else {
@@ -665,8 +667,8 @@ function subOpen(w, m, id) {
   }
   SUBF[m] = f;
   // the details open with the form: two steps, the form on top
-  if (!d._open) bk(function () { return (subDev(w, m) || {})._open; }, function () { subDev(w, m)._open = false; subRedraw(w, m); });
-  d._open = true;
+  if (!d._open && !(w == "a" && T == TAB_ONE)) bk(function () { return (subDev(w, m) || {})._open; }, function () { subDev(w, m)._open = false; subRedraw(w, m); });
+  if (!(w == "a" && T == TAB_ONE)) d._open = true;
   subRedraw(w, m);
   subFocus(m);
   bk(function () { return SUBF[m] === f; }, function () { subCancel(w, m); });

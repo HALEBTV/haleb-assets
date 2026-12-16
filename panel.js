@@ -7,25 +7,23 @@ var ROLE = localStorage.getItem("role") == "dist" ? "dist" : "admin";
 var DK = localStorage.getItem("dk") || "";
 var DU = localStorage.getItem("du") || "";
 var LR = ROLE;
-var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 2;
-// The menu has five entries: the new devices (the page that opens first), the distributors, the expired devices, the message to
-// the users, and «المزيد», which leads to the pages that are not needed every day (SETP). The menu keeps «المزيد» lit while one of
-// them is open. The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14;
+var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 15;
+// The menu has five entries (v41): the home page, the customers, the requests, the distributors, and «المزيد», which leads to the pages
+// that are not needed every day (SETP). The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16;
 var NAV = [
-  [TAB_NEW, "أجهزة جديدة", "newdev"],
-  [TAB_TRY, "طلبات التجربة", "gift"],
-  [TAB_WEB, "طلبات الموقع", "globe"],
-  [TAB_FLT, "الأعطال", "warn"],
-  [TAB_DIST, "الموزعون", "users"],
-  [TAB_EXP, "الأجهزة المنتهية", "clock"],
-  [TAB_MSG, "رسالة لكل المستخدمين", "chat"],
-  [TAB_FB, "آراء الزبائن", "star"],
+  [TAB_HOME, "الرئيسية", "home"],
+  [TAB_DEV, "الزبائن", "users"],
+  [TAB_TRY, "الطلبات", "inbox"],
+  [TAB_DIST, "الموزعون", "shop"],
   [TAB_SET, "المزيد", "more"]
 ];
 // the pages that «المزيد» leads to: [id, name, what is in it, icon]
 var SETP = [
-  [TAB_DEV, "كل الأجهزة", "البحث في كل الأجهزة وتصفيتها وإضافة جهاز", "tv"],
+  [TAB_NEW, "أجهزة جديدة", "فتحت التطبيق وتنتظر التفعيل", "newdev"],
+  [TAB_EXP, "الأجهزة المنتهية", "من انتهى مؤخراً", "clock"],
+  [TAB_MSG, "رسالة لكل المستخدمين", "تظهر مرة لكل زبون", "chat"],
+  [TAB_FB, "آراء الزبائن", "التقييم والملاحظات", "star"],
   [TAB_SITE, "الموقع", "صفحة تحميل التطبيقات للزبائن وأرقامها", "globe"],
   [TAB_SRV, "السيرفرات", "الباقات التي يعرضها التطبيق", "server"],
   [TAB_UPD, "تحديث التطبيق", "رقم الإصدار ورابط التحديث", "upd"],
@@ -52,6 +50,13 @@ var IC = {
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   gift: '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-6-3.5-5 0M12 8c1.5-3.5 6-3.5 5 0"/>',
   warn: '<path d="M12 3.5 21 19.5H3z"/><path d="M12 10v4.5M12 17h.01"/>',
+  home: '<path d="M4 11l8-7 8 7v8a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/>',
+  inbox: '<path d="M4 13l2.500-8h11L20 13v6H4z"/><path d="M4 13h5l1.200 2.500h3.600L15 13h5"/>',
+  shop: '<path d="M4 9.500L5.500 4h13L20 9.500M5 10v10h14V10M9.500 20v-5.500h5V20"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',
+  phone: '<path d="M6.500 4h3L11 8 9 9.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3a2 2 0 0 1-2 2A15.500 15.500 0 0 1 4.500 6a2 2 0 0 1 2-2z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>',
   star: '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   out: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 8l-4 4 4 4M5 12h10"/>'
 };
@@ -112,7 +117,7 @@ function shell() {
     '<nav class="nav" id="tabs"></nav>' +
     '<button type="button" class="nv out" onclick="logout()">' + ic("out") + '<span>تسجيل الخروج</span></button></aside>' +
     '<div class="scrim" id="scrim" onclick="navOpen(false)"></div>' +
-    '<div id="view"></div></div></div>' +
+    '<div id="view"></div></div></div><nav class="bnav" id="bnav" aria-label="الأقسام"></nav>' +
     '<div id="bulk" class="bulk"></div><div id="msg" class="msg"></div>';
   $("pw").addEventListener("keydown", function (e) { if (e.key == "Enter") login(); });
   $("pu").addEventListener("keydown", function (e) { if (e.key == "Enter") $("pw").focus(); });
@@ -147,12 +152,14 @@ function lgBusy(b) {
 }
 // the side menu, and the name of the page that is open at the top
 function tabs() {
-  var sp = setp(T), cur = sp ? TAB_SET : T;
+  var sp = setp(T), cur = sp ? TAB_SET : (T == TAB_ONE ? TAB_DEV : (isReq(T) ? TAB_TRY : T));
+  var bd = function (n) { var v = n == TAB_TRY ? (BADGE[TAB_TRY] || 0) + (BADGE[TAB_WEB] || 0) + (BADGE[TAB_FLT] || 0) : 0; return v ? '<i class="nbd">' + (v > 99 ? "99+" : v) + '</i>' : ""; };
+  $("bnav").innerHTML = NAV.map(function (n) { return '<button type="button" class="' + (cur == n[0] ? "on" : "") + '"' + (cur == n[0] ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + bd(n[0]) + '<span>' + n[1] + '</span></button>'; }).join("");
+  if ($("rseg")) $("rseg").innerHTML = segHtml();
   $("tabs").innerHTML = NAV.map(function (n) {
     var on = cur == n[0];
-    if (on) $("ttl").textContent = sp ? sp[1] : n[1];
-    var bd = BADGE[n[0]] ? '<i class="nbd">' + BADGE[n[0]] + '</i>' : "";
-    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span>' + bd + '</button>';
+    if (on) $("ttl").textContent = sp ? sp[1] : (T == TAB_ONE ? "صفحة الزبون" : n[1]);
+    return '<button type="button" class="nv' + (on ? " on" : "") + '"' + (on ? ' aria-current="page"' : "") + ' onclick="go(' + n[0] + ')">' + ic(n[2]) + '<span>' + n[1] + '</span>' + bd(n[0]) + '</button>';
   }).join("");
 }
 // v40: the Back button of the phone goes one step back inside the panel (the owner, 2026-12-16): it closes the box, then the details of the
@@ -173,13 +180,13 @@ function bkStart() {
   var s = history.state, under = !!(s && s.bk && s.i > 0);
   if (BKI || (s && s.bk === BKID)) return;
   try { history.replaceState({ bk: BKID, i: 0 }, ""); } catch (x) { return; }
-  if (T != TAB_NEW && !under) bk(function () { return T != TAB_NEW; }, function () { pageTo(null); });
+  if (T != TAB_HOME && !under) bk(function () { return T != TAB_HOME; }, function () { pageTo(null); });
 }
-function pageNow() { return { t: T, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, dd: DDF, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }; }
+function pageNow() { return { t: T, one: ONE, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, dd: DDF, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }; }
 function pageTo(p) {
   closeModal(); navOpen(false);
   SEL = {}; SELMODE = false;
-  if (p) { T = p.t; DF = p.df; DQ = p.dq; DSHOW = p.ds; DDF = p.dd; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl; } else { T = TAB_NEW; DQ = ""; }
+  if (p) { T = p.t; ONE = p.one || ""; DF = p.df; DQ = p.dq; DSHOW = p.ds; DDF = p.dd; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl; } else { T = TAB_HOME; DQ = ""; }
   tabs(); draw(); bulkBar(); window.scrollTo(0, 0); scrollBack(p ? p.y : 0);
 }
 window.addEventListener("popstate", function (ev) {
@@ -188,7 +195,7 @@ window.addEventListener("popstate", function (ev) {
   BKI = Math.max(k, 0);
   if (did) return;
   // an entry of the panel as it was before a refresh: the first page, once, then on
-  if (k < 0 && ROLE == "admin" && $("main").style.display == "block" && T != TAB_NEW) { pageTo(null); return; }
+  if (k < 0 && ROLE == "admin" && $("main").style.display == "block" && T != TAB_HOME) { pageTo(null); return; }
   try { history.back(); } catch (e) {}
 });
 function go(n) {
@@ -198,15 +205,16 @@ function go(n) {
   T = n; tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
   if (was) bk(function () { return true; }, function () { pageTo(was); });
   // a page of devices that is opened after a while shows the devices as they are now (nothing is drawn again if nothing changed)
-  if (isDevPage(n) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+  if ((isDevPage(n) || n == TAB_HOME) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 }
 // the three pages of devices: the new ones, the expired ones, and all of them («المزيد» leads to the last)
 function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_EXP || n == TAB_DEV; }
 // the way back of a page that «المزيد» leads to (a page that draws itself again, like the site, puts it in again)
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
-  if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
+  if (T == TAB_HOME) rHome(); else if (T == TAB_ONE) rOne(); else if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
   else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  if (isReq(T)) $("view").insertAdjacentHTML("afterbegin", '<div class="rseg" id="rseg">' + segHtml() + '</div>');
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
 // the menu opens over the page on a phone (and is always there on a wide screen). The back button of the phone closes it
@@ -235,16 +243,16 @@ var OUT = false;
 window.addEventListener("pagehide", function () {
   try {
     if (OUT || ROLE != "admin" || $("main").style.display != "block") return;
-    sessionStorage.setItem("place", JSON.stringify({ t: T, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }));
+    sessionStorage.setItem("place", JSON.stringify({ t: T, one: ONE, y: window.scrollY, df: DF, dq: DQ, ds: DSHOW, tr: TRQ, wr: WRQ, wn: WRN, fb: FBQ, fl: FLQ }));
   } catch (e) {}
 });
 function placeBack() {
   try {
     var p = JSON.parse(sessionStorage.getItem("place") || "null");
     sessionStorage.removeItem("place");
-    if (!p || !(setp(p.t) || NAV.some(function (n) { return n[0] == p.t; }))) return 0;
+    if (!p || !(setp(p.t) || isReq(p.t) || (p.t == TAB_ONE && find(p.one)) || NAV.some(function (n) { return n[0] == p.t; }))) return 0;
     if (/[?&](trial|go)=/.test(location.search)) return 0;
-    T = p.t; DF = p.df; DQ = p.dq; DSHOW = p.ds; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl;
+    T = p.t; ONE = p.one || ""; DF = p.df; DQ = p.dq; DSHOW = p.ds; TRQ = p.tr; WRQ = p.wr; WRN = p.wn; FBQ = p.fb; FLQ = p.fl;
     return Number(p.y) || 0;
   } catch (e) { return 0; }
 }
@@ -414,7 +422,7 @@ function saveS() {
 // Every change of a device is saved at once (the note, the date, the owner, the subscriptions, stop and start): there is
 // no "save" button, and a change that the server does not accept is taken back.
 var DAY = 86400000;
-var DF = "all", DS = "new", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "", OPTS = false, SELMODE = false;
+var DF = "all", DS = "end", DSHOW = 50, DLOAD = 0, ADD = false, BUSY = false, DDF = "", OPTS = false, SELMODE = false;
 var SEL = {};
 // the owner, 2026-12-13: a drop-down «ترتيب حسب» in sight, like the Shamna panel
 var SORTS = [["new", "الترتيب الافتراضي (الأحدث تسجيلاً)"], ["online", "حالة الاتصال (المتصل أولاً)"], ["seen", "آخر ظهور"], ["exp", "تاريخ الانتهاء (الأقرب)"], ["left", "الأيام المتبقية (الأكثر)"], ["dist", "الموزع"], ["mac", "الماك"]];
@@ -639,6 +647,11 @@ function cardD(d, extra) {
 }
 
 var CMP = {
+  // the customers: who ends first; the ones that work come before the ones that do not
+  "end": function (a, b) {
+    var r = function (d) { return d._st != "active" ? 2 : (endAt(d) <= Date.now() ? 1 : 0); }, x = r(a), y = r(b);
+    return x - y || (x == 0 ? endAt(a) - endAt(b) : endAt(b) - endAt(a)) || t0(b.created) - t0(a.created);
+  },
   "new": function (a, b) { return t0(b.created) - t0(a.created); },
   "seen": function (a, b) { return t0(b.last_seen) - t0(a.last_seen); },
   "exp": function (a, b) {
@@ -676,16 +689,16 @@ function viewD() {
 }
 // «ينتهي قريباً»: it works and its time ends within a week
 var SOON = 7 * DAY;
-function isSoon(d) { return d._st == "active" && Date.parse(d.expiry) - Date.now() <= SOON; }
+function isSoon(d) { var l = endAt(d) - Date.now(); return d._st == "active" && l > 0 && l <= SOON; }
 function counts() {
   var c = countsOf(D);
-  c.soon = 0;
-  D.forEach(function (d) { if (isSoon(d)) c.soon++; });
+  c.soon = 0; c.two = 0; c.over = 0; c.fresh = 0;
+  D.forEach(function (d) { if (isSoon(d)) c.soon++; if (isTwo(d)) c.two++; if (isOver(d)) c.over++; if (isFresh(d)) c.fresh++; });
   return c;
 }
 // the filters of the seller's list: the chips (the same one is highlighted until another is chosen), and the rarer ones in «خيارات»
-var ACHIPS = [["all", "الكل"], ["online", "متصل الآن"], ["active", "فعّال"], ["soon", "ينتهي قريباً"], ["expired", "منتهٍ"], ["waiting", "بانتظار التفعيل"]];
-var AMORE = [["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"], ["upd", "محدّث"], ["old", "غير محدّث"]];
+var ACHIPS = [["all", "الكل"], ["online", "متصل الآن"], ["soon", "ينتهي قريباً"], ["over", "خلص اشتراكه"], ["expired", "منتهٍ"], ["active", "فعّال"], ["waiting", "بانتظار التفعيل"]];
+var AMORE = [["two", "خلال يومين"], ["stopped", "موقوف"], ["new", "جديد"], ["subs", "لها اشتراك"], ["upd", "محدّث"], ["old", "غير محدّث"]];
 function chipBtn(c, cn, q) {
   return '<button class="chip' + (!q && DF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';DF=\'' + c[0] + '\';DSHOW=50;listD()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
 }
@@ -706,10 +719,10 @@ function optsBox() {
     '<small class="hint">آخر تحديث للقائمة ' + p2(new Date(DLOAD).getHours()) + ":" + p2(new Date(DLOAD).getMinutes()) + '</small></div>';
 }
 function rD() {
-  $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
+  $("view").innerHTML = '<div class="bar"><input type="text" id="dq" placeholder="ابحث: اسم، رقم واتساب، ماك، مستخدم..." value="' + esc(DQ) + '" oninput="DQ=this.value;DSHOW=50;listD()">' +
     '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
     '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
-    (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") :
+    (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()", [["end", "الأقرب انتهاءً"]].concat(SORTS)) :
       T == TAB_NEW ? sortSel("ds", SRNEW, "SRNEW=this.value;DSHOW=50;listD()") :
       T == TAB_EXP ? sortSel("ds", SREXP, "SREXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
     (T == TAB_NEW ? '<div id="usage">' + usageBox() + '</div>' : "") +
@@ -717,6 +730,8 @@ function rD() {
   listD();
 }
 function listD() {
+  if (T == TAB_ONE) { rOne(); return; }
+  if (!$("dlist")) return;
   var q = DQ.trim(), v = viewD(), cn = counts(), n = Math.min(v.length, DSHOW), h = "", i, all = v.length > 0;
   // only «كل الأجهزة» has the chips, «خيارات» and the selection; the other two pages are one list each
   var full = T == TAB_DEV, more = "";
@@ -728,7 +743,8 @@ function listD() {
     '<span class="selact">' + selb + (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</span></div>' +
     (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
   $("dopts").innerHTML = full && OPTS ? optsBox() : "";
-  for (i = 0; i < n; i++) h += cardD(v[i]);
+  for (i = 0; i < n; i++) h += full ? rowD(v[i]) : cardD(v[i]);
+  if (full && h) h = '<section class="list">' + h + '</section>';
   if (!h) {
     // a MAC that is not there: it can be added from here
     var mac = q ? normMac(q) : "";
@@ -740,11 +756,11 @@ function listD() {
   bulkBar();
 }
 // the list that is on the screen, drawn again: the devices (on their three pages), or the distributors with their devices
-function viewRedraw() { if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw(); }
+function viewRedraw() { if (T == TAB_ONE) rOne(); else if (T == TAB_HOME) rHome(); else if (isDevPage()) listD(); else if (T == TAB_DIST) dsDraw(); }
 
 // what the lists show of the devices, as one text (to see whether a refresh brought anything)
 function sigD() {
-  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.mine ? 1 : 0, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country, d.sub ? d.sub.pk + "/" + d.sub.pu + "/" + d.sub.pe : "", d.msg ? d.msg.id : ""].join("|"); }).join("\n");
+  return D.map(function (d) { return [d.mac, d.expiry, d.active, d.note, d.dist, d.mine ? 1 : 0, d.playlists.length, d._busy ? 1 : 0, isOnline(d) ? 1 : 0, d.country, d.phone || "", d.sub ? d.sub.pk + "/" + d.sub.pu + "/" + d.sub.pe : "", d.msg ? d.msg.id : ""].join("|"); }).join("\n");
 }
 function reloadD(quiet) {
   var b = $("dref");
@@ -762,7 +778,7 @@ function reloadD(quiet) {
 }
 // coming back to the page after a while (from WhatsApp, say): the list is brought up to date by itself
 document.addEventListener("visibilitychange", function () {
-  if (!document.hidden && PW && (isDevPage() || T == TAB_DIST) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
+  if (!document.hidden && PW && !typing() && (isDevPage() || T == TAB_DIST || T == TAB_HOME || T == TAB_ONE) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 });
 
 // what is sent for a device: the note and "active" always, the date or the owner only when that is what changed (so that
@@ -771,12 +787,13 @@ function body(d, send) {
   var o = { mac: d.mac, active: d.active !== false, note: (d.note || "").trim() };
   if (send && send.exp) o.expiry = d.expiry;
   if (send && send.dist) o.dist = d.dist || null;
+  if (send && send.phone) o.phone = d.phone || "";
   return o;
 }
 // one change of a device, saved at once; when the server does not accept it, the change is taken back
 function quick(d, change, msg, send, then) {
   if (d._busy || BUSY) return;
-  var o = { expiry: d.expiry, active: d.active, note: d.note, dist: d.dist };
+  var o = { expiry: d.expiry, active: d.active, note: d.note, dist: d.dist, phone: d.phone };
   change();
   d._busy = true; d._pick = false; d._st = stOf(d);
   viewRedraw();
@@ -786,7 +803,7 @@ function quick(d, change, msg, send, then) {
     d._busy = false; viewRedraw(); say(typeof msg == "function" ? msg() : msg);
     if (then) then();
   }).catch(function (e) {
-    d.expiry = o.expiry; d.active = o.active; d.note = o.note; d.dist = o.dist;
+    d.expiry = o.expiry; d.active = o.active; d.note = o.note; d.dist = o.dist; d.phone = o.phone;
     d._busy = false; d._st = stOf(d); viewRedraw(); fail(e);
   });
 }
@@ -990,7 +1007,7 @@ function toggleSel() {
 function selD(m, on) {
   if (on) SEL[m] = 1; else delete SEL[m];
   var e = $("dv-" + kid(m));
-  if (e) e.className = "card dev" + (on ? " sel" : "");
+  if (e) e.classList.toggle("sel", !!on);
   var a = $("sall");
   if (a && !on) a.checked = false;
   bulkBar();
@@ -1278,7 +1295,8 @@ function rHub() {
     h += '<button type="button" class="hubrow" onclick="go(' + p[0] + ')">' + ic(p[3]) + '<span><b>' + p[1] + '</b><small>' + p[2] + '</small></span><i aria-hidden="true">‹</i></button>';
   });
   $("view").innerHTML = '<div class="hub">' + h + '</div>' +
-    '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>';
+    '<div class="card"><b>روابط للمشاركة</b>' + linkRow("رابط تحميل التطبيق للزبائن", GETURL) + linkRow("رابط لوحة التحكم (للموزعين)", HOMEURL) + '</div>' +
+    '<button type="button" class="btn x" style="width:100%" onclick="logout()">تسجيل الخروج</button>';
 }
 function saveC() {
   // "matches" stays in the stored message as an empty list: old app versions read that key
@@ -1291,6 +1309,146 @@ function saveC() {
   api("/api/admin/config", "PUT", body).then(function () { say("تم الحفظ"); }).catch(fail);
 }
 
+
+// =====================================================================================================
+// v41: the panel put in order (the owner, 2026-12-16; drawing docs/mock/panel_new.jpg): a home page with what needs him today, the
+// customers in one line each, a page for every customer, the requests in one place, and five entries in a bar at the bottom.
+// =====================================================================================================
+// when the customer stops watching: the end of the subscription he plays when his server has told it, or of the activation when that
+// comes first
+function subEnd(d) { var e = d.sub ? Number(d.sub.pe) : 0; return e > 0 ? e : 0; }
+function endAt(d) { var a = t0(d.expiry), e = subEnd(d); return e && e < a ? e : a; }
+function isTwo(d) { var l = endAt(d) - Date.now(); return d._st == "active" && l > 0 && l <= 2 * DAY; }
+function isOver(d) { return d._st == "active" && endAt(d) <= Date.now(); }
+function leftText(ms) {
+  var h = Math.max(1, Math.ceil(ms / 3600000)), n = Math.ceil(ms / DAY);
+  if (ms <= DAY) return h == 1 ? "أقل من ساعة" : (h == 2 ? "ساعتان" : h + (h <= 10 ? " ساعات" : " ساعة"));
+  return n == 2 ? "يومان" : n + (n <= 10 ? " أيام" : " يوم");
+}
+function endPill(d) {
+  var l = endAt(d) - Date.now(), p = function (c, t) { return '<span class="ep ' + c + '">' + t + '</span>'; };
+  if (d._st == "stopped") return p("r", "موقوف");
+  if (d._st == "waiting") return p("y", "بانتظار التفعيل");
+  if (d._st == "expired") return p("r", "انتهى");
+  if (l <= 0) return p("r", "خلص الاشتراك");
+  return p(l <= DAY ? "r" : (l <= SOON ? "y" : "g"), "باقي " + leftText(l));
+}
+function srvOf(d) {
+  if (d.sub && d.sub.pk) return d.sub.pk;
+  var p = d.playlists[0];
+  return p ? (isSrv(p) ? plSrvName(p.server) || p.name : p.name) || "M3U" : "";
+}
+function avaOf(d) { var n = (d.note || "").trim(); return '<i class="av' + (isOnline(d) ? " on" : "") + '">' + (n ? esc(Array.from(n)[0]) : ic("tv")) + '</i>'; }
+// one customer, one line; a touch opens his page
+function rowD(d) {
+  var k = "'" + d.mac + "'", s = [srvOf(d), d.dist ? "<u>" + esc(distName(d.dist) || "موزع محذوف") + "</u>" : ""], nf = fltCount(d.mac);
+  if (s[0]) s[0] = esc(s[0]); else s[0] = d.note ? "" : (d.sub && d.sub.md ? esc(niceModel(d.sub.md)) : "بدون اسم");
+  return '<div class="cu' + (SEL[d.mac] ? " sel" : "") + '" id="dv-' + kid(d.mac) + '">' +
+    (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[d.mac] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s.filter(Boolean).join(" · ") + (nf ? ' · <em>⚠ ' + nf + '</em>' : "") + '</small></span>' + endPill(d) + '</button></div>';
+}
+// ---- the page of one customer ----
+var ONE = "";
+function openOne(m) {
+  if (!find(m)) { go(TAB_DEV); DQ = m; rD(); return; }
+  var was = pageNow();
+  SEL = {}; SELMODE = false; ONE = m; T = TAB_ONE;
+  tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
+  bk(function () { return T == TAB_ONE; }, function () { pageTo(was); });
+}
+function oneBack() { if (BKI > 0 && bkLive(BKS[BKI])) history.back(); else go(TAB_DEV); }
+function rOne() {
+  var d = find(ONE);
+  if (!d) { $("view").innerHTML = '<button type="button" class="back" onclick="oneBack()">→ رجوع</button><div class="card">هذا الجهاز لم يعد موجوداً.</div>'; return; }
+  var k = "'" + d.mac + "'", b = d._busy ? " disabled" : "", l = endAt(d) - Date.now(), e = subEnd(d), st = d._st, se = e && e <= t0(d.expiry);
+  var ac = function (i, t, f, c) { return '<button type="button" class="ac ' + (c || "") + '" onclick="' + f + '"' + b + '>' + ic(i) + '<span>' + t + '</span></button>'; };
+  var line = function (t, v, x) { return '<p><small>' + t + '</small><b>' + v + '</b>' + (x || "") + '</p>'; };
+  $("view").innerHTML = '<div id="one"><button type="button" class="back" onclick="oneBack()">→ رجوع</button>' +
+    '<div class="hero">' + avaOf(d) + '<div><b>' + esc(d.note || "بدون اسم") + '</b><small>' + (st == "active" ? (se ? "الاشتراك " : "التفعيل ") + (l > 0 ? "ينتهي " : "انتهى ") + esc(fmt(new Date(endAt(d)).toISOString())) : seenOf(d)) + '</small></div>' + endPill(d) + '</div>' +
+    '<div class="acs">' + ac("clock", st == "active" ? "تمديد" : "تفعيل", st == "stopped" ? "startD(" + k + ")" : "pickD(" + k + ")", "go") + ac("plus", "اشتراك", "subOpen('a'," + k + ")") +
+    (msgOk() ? ac("chat", "رسالة", "msgOpen([" + k + "])") : "") + ac("phone", "واتساب", "waOpen(" + k + ")") + '</div>' + (d._pick ? pickBox(d) : "") +
+    '<h2>الزبون</h2><section class="kv frm"><label>الاسم<input type="text" id="onenote" value="' + esc(d.note) + '" placeholder="اسم الزبون" onchange="saveNote(' + k + ',this.value)"></label>' +
+    '<label>رقم واتساب<input type="text" inputmode="tel" autocomplete="off" class="mono" dir="ltr" style="text-align:left" id="onephone" value="' + esc(d.phone || "") + '" placeholder="+963..." onchange="savePhone(' + k + ',this.value)"></label></section>' +
+    '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' : "") +
+    subBlock("a", d) + msgNow(d) +
+    '<h2>الجهاز</h2><section class="kv">' + line("الحالة", seenOf(d)) + line("MAC", '<span class="mono">' + esc(d.mac) + '</span>', copyBtn(d.mac)) + (d.key ? line("Device Key", '<span class="mono">' + esc(d.key) + '</span>', copyBtn(d.key)) : "") +
+    line("النوع", esc((d.sub && d.sub.md ? niceModel(d.sub.md) : "غير معروف") + (d.sub && d.sub.os ? " · أندرويد " + d.sub.os : ""))) + line("نسخة التطبيق", esc(appVer(d) || (d.last_seen ? "قديمة" : "لم يتصل بعد"))) + line("سُجّل", esc(fmt(d.created))) +
+    '<p><small>انتهاء التفعيل</small><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)"></p>' +
+    (DSOK ? line("صاحب الجهاز", d.dist ? esc(distName(d.dist) || "موزع محذوف") : "لي", '<button type="button" class="lnk" onclick="moveOpen([' + k + '])">⇄ نقل</button>') : "") + '</section>' +
+    '<div class="dz">' + (st == "active" ? '<button class="btn x" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>' : "") + '<button class="btn" onclick="pinD(' + k + ')">تصفير رمز الباقات</button><button class="btn x" onclick="delD(' + k + ')">حذف</button></div></div>';
+}
+function savePhone(m, v) {
+  var d = find(m), t = phoneIn(v);
+  if (!d || (d.phone || "") === t) return;
+  if (t && t.replace(/\D/g, "").length < 8) { say("رقم الواتساب قصير، اكتبه مع رمز البلد"); return; }
+  quick(d, function () { d.phone = t; }, t ? "تم حفظ الرقم" : "تم حذف الرقم", { phone: true });
+}
+function phoneIn(v) { return String(v || "").replace(/[٠-٩۰-۹]/g, function (c) { var n = c.charCodeAt(0); return String(n >= 0x06f0 ? n - 0x06f0 : n - 0x0660); }).replace(/[^0-9+]/g, "").replace(/(?!^)\+/g, "").slice(0, 20); }
+// a number typed the way people say it at home (0944...) gets the code of the country where the device is
+var DIAL = { SY: 963, TR: 90, DE: 49, SE: 46, NL: 31, AT: 43, DK: 45, NO: 47, FR: 33, BE: 32, CH: 41, GB: 44, ES: 34, GR: 30, LB: 961, JO: 962, IQ: 964, SA: 966, KW: 965, AE: 971, QA: 974, BH: 973, OM: 968, EG: 20 };
+function waPhone(d) {
+  var t = String(d.phone || "").replace(/\D/g, "");
+  if (t.indexOf("00") === 0) return t.slice(2);
+  if (t.charAt(0) == "0" && String(d.phone).charAt(0) != "+") return DIAL[d.country] ? DIAL[d.country] + t.slice(1) : "";
+  return t;
+}
+// ---- WhatsApp with a ready text: it opens the chat with the text written, the seller presses send, and it stays there ----
+var WAM = "", WAK = [["soon", "⏰ قرّب يخلص"], ["over", "🔔 انتهى"], ["done", "✅ تم التجديد"], ["login", "🔑 بيانات الدخول"], ["free", "✏️ من عندي"]];
+function waText(k, d) {
+  var n = d.note ? " " + d.note : "", s = srvOf(d), on = s ? " على سيرفر " + s : "", bye = "\n\nمع تحيات مركز حلب سات", p = d.playlists[0], l = endAt(d) - Date.now();
+  if (k == "soon") return "مرحباً" + n + " 🌟\nاشتراكك" + on + (l > 0 ? " ينتهي خلال " + leftText(l) : " قارب على الانتهاء") + ".\nحتى لا تنقطع عنك المشاهدة، هل نجدّده لك؟" + bye;
+  if (k == "over") return "مرحباً" + n + " 🌟\nانتهى اشتراكك" + on + ".\nللتجديد رد على هذه الرسالة." + bye;
+  if (k == "done") return "مرحباً" + n + " 🌟\nتم تجديد اشتراكك" + on + " ✅\nإن لم يظهر، أغلق التطبيق وافتحه من جديد." + bye;
+  if (k == "login") return "مرحباً" + n + " 🌟\nبيانات اشتراكك" + on + ":\n" + (p && isSrv(p) ? "اسم المستخدم: " + (p.user || "") + "\nكلمة المرور: " + (p.pass || "") : (p && p.url ? p.url : "اسم المستخدم: " + ((d.sub && d.sub.pu) || "") + "\nكلمة المرور: ")) + bye;
+  return "";
+}
+function waOpen(m) {
+  var d = find(m);
+  if (!d) return;
+  if (!d.phone) { say("اكتب رقم واتساب الزبون أولاً"); var e = $("onephone"); if (e) e.focus(); return; }
+  if (!waPhone(d)) { say("أضف رمز البلد للرقم، مثل +963"); var f = $("onephone"); if (f) f.focus(); return; }
+  WAM = m;
+  modal('<h3 style="margin:0 0 6px">واتساب' + (d.note ? ": " + esc(d.note) : "") + '</h3><div class="meta"><b class="mono" dir="ltr" style="unicode-bidi:isolate">+' + esc(waPhone(d)) + '</b></div>' +
+    '<div class="chips wrap" id="wach" style="margin:10px 0 4px"></div><textarea id="watext" maxlength="1500" style="min-height:190px" placeholder="اكتب الرسالة..."></textarea>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn go" id="wago" onclick="waSend()">فتح واتساب</button></div>');
+  waTpl(isOver(d) || d._st == "expired" ? "over" : "soon");
+}
+function waTpl(k) {
+  $("wach").innerHTML = WAK.map(function (x) { return '<button type="button" class="chip' + (x[0] == k ? " on" : "") + '" onclick="waTpl(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("");
+  $("watext").value = waText(k, find(WAM));
+  if (k == "free") $("watext").focus();
+}
+function waSend() { window.open(waUrl(waPhone(find(WAM)), $("watext").value.trim()), "_blank"); closeModal(); }
+
+// ---- the home page ----
+function devsOf(f) { DF = f; DQ = ""; DDF = ""; DSHOW = 50; }
+function goDevs(f) { go(TAB_DEV); devsOf(f); rD(); }
+function rHome() {
+  var c = counts(), n = function (x) { return Number(x).toLocaleString("en-US"); }, fresh = D.filter(isFresh).length, rows = [];
+  var td = function (i, col, t, s, v, f) { if (v) rows.push('<button type="button" class="td" onclick="' + f + '"><i style="color:' + col + ';background:' + col + '1c">' + ic(i) + '</i><span><b>' + t + '</b><small>' + s + '</small></span><em style="background:' + col + '">' + n(v) + '</em></button>'); };
+  var tn = TR.filter(function (x) { return x.status == "new"; });
+  td("gift", "#c4121c", "طلبات تجربة جديدة", tn.length ? "آخر طلب " + ago(tn[0].created) : "", tn.length, "go(TAB_TRY)");
+  td("clock", "#a35f00", "تنتهي خلال يومين", "جدّدها قبل أن تنقطع", c.two, "goDevs('two')");
+  td("bell", "#b02a58", "خلص اشتراكها", "الجهاز فعّال والاشتراك انتهى", c.over, "goDevs('over')");
+  td("globe", "#1e5fbf", "طلبات من الموقع", "تجربة وتجديد", BADGE[TAB_WEB], "go(TAB_WEB)");
+  td("warn", "#7a4fb5", "أعطال جديدة", "من أجهزة الزبائن", BADGE[TAB_FLT], "go(TAB_FLT)");
+  td("newdev", "#2c6e7f", "أجهزة جديدة", "فتحت التطبيق ولم تُفعّل بعد", fresh, "go(TAB_NEW)");
+  var st = function (v, t, f, col) { return '<button type="button" onclick="goDevs(\'' + f + '\')"><b' + (col ? ' style="color:' + col + '"' : "") + '>' + n(v) + '</b>' + t + '</button>'; };
+  var ev = [];
+  D.forEach(function (d) { ev.push([t0(d.created), d.note || d.mac, "جهاز جديد"]); });
+  TR.forEach(function (x) { var d = find(x.mac) || {}; ev.push([t0(x.created), d.note || x.mac, "طلب تجربة " + (x.sname || "")]); if (x.status == "done") ev.push([t0(x.done), d.note || x.mac, "أخذ تجربة " + (x.sname || "")]); });
+  WR.forEach(function (x) { ev.push([Number(x.ts) * 1000, "+" + x.phone, "طلب من الموقع"]); });
+  ev = ev.filter(function (x) { return x[0] > 0 && x[0] <= Date.now(); }).sort(function (a, b) { return b[0] - a[0]; }).slice(0, 6);
+  $("view").innerHTML = '<div id="home"><button type="button" class="srch" onclick="goDevs(\'all\');$(\'dq\').focus()">' + ic("search") + 'ابحث: اسم، رقم واتساب، ماك</button>' +
+    '<h2>بحاجة لك اليوم</h2>' + (rows.length ? '<section>' + rows.join("") + '</section>' : '<section class="ok">✓ لا شيء ينتظرك الآن</section>') +
+    '<h2>زبائنك</h2><div class="st">' + st(c.all, "كل الزبائن", "all") + st(c.online, "متصل الآن", "online", "#157a3c") + st(c.active, "فعّال", "active") + st(c.expired, "منتهي", "expired", "#c4121c") + '</div>' +
+    (ev.length ? '<h2>آخر ما صار</h2><section class="log">' + ev.map(function (x) { return '<p><span><b>' + esc(x[1]) + '</b> ' + esc(x[2]) + '</span><small>' + ago(new Date(x[0]).toISOString()) + '</small></p>'; }).join("") + '</section>' : "") + '</div>';
+}
+// ---- the three kinds of requests in one place ----
+var RSEG = [[TAB_TRY, "التطبيق"], [TAB_WEB, "الموقع"], [TAB_FLT, "الأعطال"]];
+function isReq(n) { return n == TAB_TRY || n == TAB_WEB || n == TAB_FLT; }
+function segHtml() { return RSEG.map(function (s) { return '<button type="button" class="' + (T == s[0] ? "on" : "") + '" onclick="go(' + s[0] + ')">' + s[1] + (BADGE[s[0]] ? " <b>" + BADGE[s[0]] + "</b>" : "") + '</button>'; }).join(""); }
+
 shell();
 // ---- «متصل الآن» must be true now ---------------------------------------------------------------------------------------
 // While a list of devices is on the screen of a page that is in front, it is read again every two minutes: a device that comes and
@@ -1299,7 +1457,7 @@ shell();
 function typing() {
   var a = document.activeElement;
   if (!a || !/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
-  var ids = ["dlist", "dopts", "dvlist"];
+  var ids = ["dlist", "dopts", "dvlist", "one"];
   for (var i = 0; i < ids.length; i++) { var e = $(ids[i]); if (e && e.contains(a)) return true; }
   return false;
 }
@@ -1307,7 +1465,7 @@ function keepFresh() {
   if (document.hidden || BUSY || typing()) return;
   if (ROLE == "dist") {
     if (DK && DVLOAD && !DVBUSY && $("dvlist") && Date.now() - DVLOAD > 100000) distLoad(true);
-  } else if (PW && isDevPage() && DLOAD && Date.now() - DLOAD > 100000) {
+  } else if (PW && (isDevPage() || T == TAB_HOME || T == TAB_ONE) && DLOAD && Date.now() - DLOAD > 100000) {
     reloadD(true);
   }
 }
@@ -1356,7 +1514,7 @@ function badges() {
     BADGE[TAB_FLT] = FL.filter(function (x) { return !x.seen; }).length;
     tabs();
     if (T == TAB_TRY && $("trlist")) listTry();
-    if (isDevPage() && $("dlist")) listD();
+    if (T == TAB_HOME) rHome(); else if (isDevPage() && $("dlist") && !typing()) listD();
   });
 }
 // «طلبات الموقع»: the requests of renew.halepsat.org (its own database, read by the Worker). Its settings stay in renew's own page.
@@ -1511,7 +1669,7 @@ function tryDel(id) {
   if (!confirm("حذف هذا الطلب؟")) return;
   api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); listTry(); }).catch(fail);
 }
-function tryDev(mac) { go(TAB_DEV); DQ = mac; rD(); }
+function tryDev(mac) { openOne(mac); }
 // the page of the server where the seller makes the trial, by the id of the server (the Worker has the same for Telegram: TR_PAGES)
 var TRPG = { "1795411085883": "shamna", "1795415905772": "look", "1795414703732": "blue", "1795416019044": "zain", "1795415929601": "tango", "1": "var",
   "1795415945481": "temo", "1795416003683": "neo", "1795415966469": "delta", "1795416045593": "and33" };
