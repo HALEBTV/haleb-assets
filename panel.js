@@ -1807,6 +1807,8 @@ var TRPG = { "1795411085883": "shamna", "1795415905772": "look", "1795414703732"
 // the trial is given as a user name and a password on the chosen server, or as an M3U link (the owner, 2026-12-14)
 function tryAdd(id, t) {
   var x = trOf(id); if (!x) return;
+  // the message goes with the trial (v46): what he changed in it stays when he touches the other way of adding
+  var mo = t && TRID == id ? $("trmsg") : null, mt = mo ? mo.value : tryText("added", x), mon = mo ? $("trmon").checked : true;
   TRID = id; TRT = t || "server";
   var tab = function (k, label) { return '<button type="button" class="chip' + (TRT == k ? " on" : "") + '" onclick="tryAdd(' + id + ',\'' + k + '\')">' + label + '</button>'; };
   modal('<h3 style="margin:0 0 6px">＋ أضف التجربة</h3><div class="meta">على <b class="mono">' + esc(x.mac) + '</b> · سيرفر <b>' + esc(x.sname || plSrvName(x.server)) + '</b></div>' +
@@ -1816,8 +1818,17 @@ function tryAdd(id, t) {
       : '<label>اسم المستخدم</label><input type="text" id="tru" class="mono" autocomplete="off" autocapitalize="off">' +
         '<label>كلمة المرور</label><input type="text" id="trp" class="mono" autocomplete="off" autocapitalize="off">') +
     '<div class="meta" style="margin-top:8px">تنضاف كاشتراك «تجربة» على هالجهاز، والتطبيق بيشغّلها لحالو خلال دقائق.</div>' +
-    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="trgo" onclick="trySave()">حفظ وتشغيل عند الزبون</button></div>');
+    (msgOk() ? '<label class="chk" id="trml" style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" id="trmon" style="width:20px;height:20px;flex:none;margin:0"' + (mon ? " checked" : "") + ' onchange="tryMon()"><span>✉ أرسل هالرسالة مع التجربة</span></label>' +
+      '<textarea id="trmsg" maxlength="1000" style="min-height:150px;margin-top:6px"></textarea>' : "") +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="trgo" onclick="trySave()"></button></div>');
+  if ($("trmsg")) $("trmsg").value = mt;
+  tryMon();
   var t = $(TRT == "m3u" ? "trl" : "tru"); if (t) t.focus();
+}
+function tryMon() {
+  var on = $("trmon") && $("trmon").checked;
+  if ($("trmsg")) $("trmsg").style.display = on ? "" : "none";
+  $("trgo").textContent = on ? "حفظ وإرسال الرسالة" : "حفظ بدون رسالة";
 }
 function trySave() {
   var x = trOf(TRID); if (!x) return;
@@ -1826,12 +1837,20 @@ function trySave() {
   var e = TRT == "m3u" ? subEntry("a", d, { id: "", type: "m3u", name: "تجربة", url: $("trl").value })
     : subEntry("a", d, { id: "", type: "server", name: "تجربة", server: x.server, user: $("tru").value, pass: $("trp").value, url: "" });
   if (!e) return;
+  var text = $("trmon") && $("trmon").checked ? $("trmsg").value.trim() : "", sent = null;
+  if ($("trmon") && $("trmon").checked && !text) { say("اكتب الرسالة أو شيل الإشارة عنها"); return; }
   var b = $("trgo"); if (b) b.disabled = true;
   var list = d.playlists.concat([e]);
   subPut("a", d, list).then(function () {
     d.playlists = list; d.mine = true;
+    // the trial is saved: a message that fails must not make him add it a second time
+    if (text) return msgPut([x.mac], text).then(function (r) { sent = !!(r && r.changed); }, function () { sent = false; });
+  }).then(function () {
     return trySet(x.id, "done");
-  }).then(function () { closeModal(); say("تمت إضافة التجربة على الجهاز"); }).catch(function (er) { if (b) b.disabled = false; fail(er); });
+  }).then(function () {
+    closeModal();
+    say(sent ? "انضافت التجربة ووصلت الرسالة للجهاز ✓" : sent === false ? "انضافت التجربة، بس الرسالة ما انبعتت: ابعتها من زر «✉ أرسل رسالة للجهاز»" : "تمت إضافة التجربة على الجهاز");
+  }).catch(function (er) { if (b) b.disabled = false; fail(er); });
 }
 
 // v37: a message to the device of a trial request, with ready texts (the owner, 2026-12-15). It goes the way of every message to a
