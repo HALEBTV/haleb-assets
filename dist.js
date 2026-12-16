@@ -22,7 +22,7 @@ var ERR = {
   "bad plan": function () { return "مدة غير صحيحة"; },
   "bad name": function () { return "اكتب اسم الموزع"; },
   "bad phone": function () { return "رقم واتساب غير صحيح: اكتبه بالصيغة الدولية بدون + ولا صفر، مثل 905551234567"; },
-  "bad code": function () { return "الرمز يجب أن يكون من 4 إلى 8 أرقام"; },
+  "bad code": function () { return "رمز الموزع يجب أن يكون 3 أرقام (من 100 إلى 999)"; },
   "code taken": function () { return "هذا الرمز مستخدم عند موزع آخر"; },
   "bad password": function () { return "كلمة المرور يجب أن تكون من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بدون مسافات ولا حروف عربية"; },
   "bad username": function () { return "اسم المستخدم من 3 إلى 32 حرفاً إنجليزياً أو رقماً أو . _ -"; },
@@ -64,6 +64,14 @@ function copyText(t) {
 var HOMEURL = "https://panel.halepsat.org";
 var GETURL = "https://get.halepsat.org";
 function panelUrl() { return HOMEURL; }
+// the link of a distributor (Worker v51): the app that is downloaded from it knows its distributor by itself
+function distUrl(x) { return GETURL + "/" + x.code; }
+function dLabel(x) { return x.name + (x.code ? " (" + x.code + ")" : ""); }
+function dlinkBox(x, hint) {
+  if (!x.code) return "";
+  var u = distUrl(x);
+  return '<div class="meta dlink">' + hint + '<br><b class="mono" dir="ltr" style="unicode-bidi:isolate;font-size:15px">' + esc(u.replace(/^https?:\/\//, "")) + '</b> <button class="btn sm" onclick="copyText(\'' + esc(u) + '\')">نسخ الرابط</button></div>';
+}
 function waUrl(phone, text) { return "https://wa.me/" + phone + (text ? "?text=" + encodeURIComponent(text) : ""); }
 
 // the log of the points, one line each (the seller sees it for all, a distributor for himself)
@@ -101,7 +109,7 @@ function dsFind(id) {
 }
 function distName(id) {
   var x = dsFind(id);
-  return x ? x.name : "";
+  return x ? dLabel(x) : "";
 }
 // the list from the server joins the list in the page; a distributor with typing that is not saved yet keeps it
 function dsMerge(list) {
@@ -210,7 +218,7 @@ function dsCard(x) {
   return '<div class="card dst" id="ds-' + x.id + '"><div class="head">' +
     '<div class="logo">' + esc((x.name || "?").charAt(0)) + '</div>' +
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="dsOpen(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();dsOpen(' + k + ')}">' +
-    '<div class="names"><b>' + esc(x.name) + '</b><small>واتساب <span class="mono">+' + esc(x.phone) + '</span></small></div>' +
+    '<div class="names"><b>' + esc(dLabel(x)) + '</b><small>واتساب <span class="mono">+' + esc(x.phone) + '</span></small></div>' +
     '<span class="pill' + (x.active ? "" : " off") + '">' + (x.active ? "فعّال" : "معطّل") + '</span><i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div></div>' +
     '<div class="meta"><b class="bal2">' + money(x.points) + '</b> ' + (x.points >= 3 && x.points <= 10 ? "نقاط" : "نقطة") + ' · ' + x.devices + ' جهاز (فعّال ' + x.live + ')</div>' +
     '<div class="acts"><button class="btn go" onclick="dsPts(' + k + ')">' + (pf ? "إخفاء ⌃" : "شحن / خصم نقاط") + '</button></div>' +
@@ -221,6 +229,7 @@ function dsCard(x) {
 function dsNewHtml() {
   return '<div class="card"><label>اسم الموزع</label><input type="text" id="dsn" autocomplete="off">' +
     '<label>رقم واتساب الموزع (دولي بدون + ولا صفر، مثل 905551234567)</label><input class="mono" type="text" id="dsp" inputmode="numeric" autocomplete="off">' +
+    '<label>رمز الموزع: 3 أرقام (اتركه فارغاً فيُختار لوحده)</label><input class="mono" type="text" id="dsc" inputmode="numeric" maxlength="3" autocomplete="off">' +
     '<label>اسم المستخدم للدخول (3 إلى 32 حرفاً إنجليزياً أو رقماً أو . _ -)</label><input class="mono" type="text" id="dsu" autocomplete="off" autocapitalize="off" spellcheck="false">' +
     '<label>كلمة المرور (' + PWHINT + ')</label><input class="mono" type="text" id="dspw" autocomplete="off" autocapitalize="off" spellcheck="false">' +
     '<div class="row" style="margin-top:10px"><button class="btn pri" onclick="dsCreate()">إنشاء</button><button class="btn" onclick="dsNewForm()">إلغاء</button></div></div>';
@@ -231,13 +240,14 @@ function dsNewForm() {
   if (DSNEW && $("dsn")) $("dsn").focus();
 }
 function dsCreate() {
-  var name = $("dsn").value.trim(), phone = $("dsp").value.trim(), code = "";
+  var name = $("dsn").value.trim(), phone = $("dsp").value.trim(), code = phoneOf($("dsc").value);
   var pw = dsPass($("dspw").value), un = dsUser($("dsu").value);
   if (!name) { say("اكتب اسم الموزع"); return; }
   if (un === null) { say(ERR["bad username"]()); return; }
   if (pw === null) { say(ERR["bad password"]()); return; }
   if (!un || !pw) { say("اكتب اسم المستخدم وكلمة المرور للموزع"); return; }
   if (!phone) { say("اكتب رقم واتساب الموزع"); return; }
+  if (code && !/^[1-9]\d{2}$/.test(code)) { say(ERR["bad code"]()); return; }
   if (DSBUSY) return;
   DSBUSY = true;
   api("/api/admin/distributors", "PUT", { name: name, phone: phone, code: code, active: true, username: un, password: pw }).then(function (r) {
@@ -281,6 +291,7 @@ function phoneOf(p) {
 function dsCred(x, secret, code, isNew) {
   var name = x ? x.name : "", phone = x ? x.phone : "";
   var msg = "مرحباً " + name + "،\nهذه بيانات دخولك إلى لوحة حلب سات:\nالرابط: " + panelUrl() + (x && x.username ? "\nاسم المستخدم: " + x.username : "") + "\nكلمة المرور: " + secret +
+    (code ? "\nرمزك: " + code + "\nرابط التطبيق لزبائنك: " + GETURL + "/" + code : "") +
     "\nاحتفظ بكلمة المرور ولا تشاركها مع أحد.";
   window.DSMSG = msg;
   modal('<h3 style="margin:0 0 6px">' + (isNew ? "تم إنشاء الموزع" : "بيانات دخول جديدة") + ': ' + esc(name) + '</h3>' +
@@ -383,7 +394,7 @@ function dsDevs(x) {
 }
 function dsDetails(x) {
   var k = "'" + x.id + "'";
-  return '<div class="det"><div class="meta">' + (x.username ? 'المستخدم <span class="mono">' + esc(x.username) + '</span> · ' : '') + 'بها اشتراك ' + dsWithSubs(x.id) + ' · آخر دخول: ' + (x.last_login ? ago(x.last_login) : 'لم يدخل بعد') + '</div>' + dsDevs(x) +
+  return '<div class="det"><div class="meta">' + (x.username ? 'المستخدم <span class="mono">' + esc(x.username) + '</span> · ' : '') + 'بها اشتراك ' + dsWithSubs(x.id) + ' · آخر دخول: ' + (x.last_login ? ago(x.last_login) : 'لم يدخل بعد') + '</div>' + dlinkBox(x, "رابط التطبيق لزبائنه (يُربط الزبون به لوحده):") + dsDevs(x) +
     '<div class="row" style="margin-top:8px"><button class="btn" onclick="dsLog(' + k + ')">سجل النقاط</button><button class="btn" onclick="dsEdit(' + k + ')">' + (DSE[x.id] ? "إخفاء بيانات الموزع ⌃" : "بيانات الموزع ⌄") + '</button></div>' +
     (DSE[x.id] ? dsForm(x) : "") + '</div>';
 }
@@ -391,6 +402,7 @@ function dsForm(x) {
   var k = "'" + x.id + "'";
   return '<label>الاسم</label><input type="text" value="' + esc(x.name) + '" oninput="dsEd(' + k + ',\'name\',this.value)">' +
     '<label>رقم واتساب (دولي بدون + ولا صفر)</label><input class="mono" type="text" inputmode="numeric" value="' + esc(x.phone) + '" oninput="dsEd(' + k + ',\'phone\',this.value)">' +
+    '<label>رمز الموزع (3 أرقام، وهو آخر رابطه. إن غيّرته يتغير الرابط، والزبائن المرتبطون يبقون معه)</label><input class="mono" type="text" inputmode="numeric" maxlength="8" value="' + esc(x.code) + '" oninput="dsEd(' + k + ',\'code\',phoneOf(this.value))">' +
     '<label>ملاحظة</label><input type="text" value="' + esc(x.note) + '" oninput="dsEd(' + k + ',\'note\',this.value)">' +
     '<div class="foot"><label class="sw"><input type="checkbox" ' + (x.active ? "checked" : "") + ' onchange="dsEd(' + k + ',\'active\',this.checked)"> مفعّل</label>' +
     '<span class="row"><button class="btn" onclick="dsTest(' + k + ')">اختبار الرقم</button><button class="btn x" onclick="dsDel(' + k + ')">حذف</button></span></div>' +
@@ -844,7 +856,7 @@ function dvHead() {
     '<div class="meta">' + dvPrices() + '</div>' +
     '<div class="meta">رقم واتساب الظاهر في الـQR لزبائنك: <span class="mono">+' + esc(me.phone) + '</span></div>' +
     (me.code ? '<div class="meta">رمزك للزبائن (يكتبه الزبون في التطبيق: الإعدادات ← الحساب ← رمز الموزع، فيظهر جهازه عندك تلقائياً): <b class="mono" style="font-size:16px">' + esc(me.code) + '</b> <button class="lnk" onclick="copyText(DVM.code)">نسخ</button></div>' : '') +
-    '<div class="meta">رابط تحميل التطبيق لزبائنك: <span class="mono">' + esc(GETURL.replace(/^https?:\/\//, "")) + '</span> <button class="lnk" onclick="copyText(GETURL)">نسخ</button></div>';
+    dlinkBox(me, "رابط التطبيق لزبائنك. من يحمّله منه يظهر عندك لوحده بدون كتابة الرمز:");
 }
 function dvLogBox() {
   $("dvlog").innerHTML = '<div class="row" style="justify-content:space-between"><b>سجل نقاطك</b><button class="btn sm" onclick="DVLG=!DVLG;dvLogBox()">' + (DVLG ? "إخفاء ⌃" : "عرض ⌄") + '</button></div>' +

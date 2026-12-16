@@ -278,3 +278,7 @@ body.navopen{overflow:hidden}
 .iline{font-size:13.5px;color:#3b4a6f;margin-top:6px}
 .card.use .ln{display:flex;justify-content:space-between;font-size:13.5px;margin:8px 2px 4px}
 .card.use .pb{height:8px;border-radius:8px;background:#cdd8f0;overflow:hidden}.card.use .pb i{display:block;height:100%;border-radius:8px}
+
+/* v39: the move of devices, the link of a distributor */
+.mvl{display:grid;gap:7px;margin:10px 0;max-height:46vh;overflow:auto}.mvo{text-align:start;justify-content:flex-start;width:100%}.mvo.on{outline:2px solid #f5b301;outline-offset:-2px}
+.dlink{padding:9px 11px;border:1px dashed #c99200;border-radius:10px;margin:8px 0;line-height:1.9}.dof{color:#8a5a00}

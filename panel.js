@@ -383,7 +383,7 @@ var SORTS = [["new", "الترتيب الافتراضي (الأحدث تسجيل
 // the owner, 2026-12-13 (later): «ترتيب حسب» everywhere, for him and for the distributors
 var SORTS_EXP = [["gone", "انتهى مؤخراً"]].concat(SORTS);
 var SORTS_DV = SORTS.filter(function (x) { return x[0] != "dist"; });
-var DSNEW = "new", DSEXP = "gone";
+var SRNEW = "new", SREXP = "gone";
 function sortSel(id, cur, js, list) {
   return '<div class="sortrow"><label for="' + id + '">ترتيب حسب</label><select id="' + id + '" onchange="' + js + '">' +
     (list || SORTS).map(function (x) { return '<option value="' + x[0] + '"' + (cur == x[0] ? " selected" : "") + '>' + x[1] + '</option>'; }).join("") + '</select></div>';
@@ -567,14 +567,9 @@ function pickBox(d) {
 }
 // who owns the device: the seller himself or one of the distributors (their points pay for the activations they make)
 function distPick(d) {
-  var k = "'" + d.mac + "'", known = false, o = "";
-  DSL.forEach(function (x) {
-    if (x.id === d.dist) known = true;
-    o += '<option value="' + esc(x.id) + '"' + (x.id === d.dist ? " selected" : "") + '>' + esc(x.name) + (x.active ? "" : " (معطّل)") + '</option>';
-  });
-  if (d.dist && !known) o += '<option value="' + esc(d.dist) + '" selected>موزع غير معروف</option>';
-  return '<label>الموزع صاحب الجهاز</label><select onchange="saveDist(' + k + ',this.value)" style="width:100%">' +
-    '<option value=""' + (d.dist ? "" : " selected") + '>— بدون موزع (لي) —</option>' + o + '</select>';
+  var k = "'" + d.mac + "'";
+  return '<label>صاحب الجهاز</label><div class="row" style="align-items:center;justify-content:space-between"><b>' + (d.dist ? esc(distName(d.dist) || "موزع محذوف") : "لي (بدون موزع)") + '</b>' +
+    '<button class="btn" onclick="moveOpen([' + k + '])"' + (d._busy ? " disabled" : "") + '>⇄ نقل الجهاز</button></div>';
 }
 // the details of a device: its subscriptions first (what is asked for most), then the rest
 function detailsOf(d) {
@@ -639,7 +634,7 @@ function viewD() {
     else if (!passFilter(d, f) || (T == TAB_DEV && !inOwner(d))) continue;
     out.push(d);
   }
-  return out.sort(T == TAB_NEW ? CMP[DSNEW] : (T == TAB_EXP ? CMP[DSEXP] : CMP[DS]));
+  return out.sort(T == TAB_NEW ? CMP[SRNEW] : (T == TAB_EXP ? CMP[SREXP] : CMP[DS]));
 }
 // «ينتهي قريباً»: it works and its time ends within a week
 var SOON = 7 * DAY;
@@ -677,8 +672,8 @@ function rD() {
     '<button class="btn pri sm" onclick="toggleAdd()">+ جهاز</button></div>' +
     '<div id="dadd">' + (ADD ? addForm() : "") + '</div>' +
     (T == TAB_DEV ? sortSel("ds", DS, "DS=this.value;DSHOW=50;listD()") :
-      T == TAB_NEW ? sortSel("ds", DSNEW, "DSNEW=this.value;DSHOW=50;listD()") :
-      T == TAB_EXP ? sortSel("ds", DSEXP, "DSEXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
+      T == TAB_NEW ? sortSel("ds", SRNEW, "SRNEW=this.value;DSHOW=50;listD()") :
+      T == TAB_EXP ? sortSel("ds", SREXP, "SREXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
     (T == TAB_NEW ? '<div id="usage">' + usageBox() + '</div>' : "") +
     '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
@@ -816,10 +811,57 @@ function saveExp(m, v) {
   if (iso === d.expiry) return;
   quick(d, function () { d.expiry = iso; }, "تم تغيير تاريخ الانتهاء", { exp: true });
 }
-function saveDist(m, v) {
-  var d = find(m);
-  if (!d || (d.dist || "") === v) return;
-  quick(d, function () { d.dist = v; }, "تم تغيير موزع الجهاز", { dist: true }, function () { dsReload(true); });
+// «نقل الجهاز» (one or a selection): from a distributor to another, or back to the seller. Chosen first, then confirmed.
+var MVM = [], MVT = null;
+function moveOpen(ms) {
+  MVM = ms.filter(function (m) { return find(m); }); MVT = null;
+  if (!MVM.length || BUSY) return;
+  var one = MVM.length == 1 ? find(MVM[0]) : null;
+  var opt = function (id, name, sub) {
+    var now = one && (one.dist || "") === id;
+    return '<button type="button" class="btn mvo" data-id="' + esc(id) + '"' + (now ? " disabled" : "") + ' onclick="movePick(this)"><b>' + esc(name) + '</b>' + (now ? " <small>(عنده الآن)</small>" : (sub ? " <small>" + sub + "</small>" : "")) + '</button>';
+  };
+  modal('<h3 style="margin:0 0 6px">⇄ نقل ' + (one ? "الجهاز" : MVM.length + " جهاز") + '</h3>' +
+    (one ? '<div class="meta"><b class="mono">' + esc(one.mac) + '</b>' + (one.note ? " · " + esc(one.note) : "") + '</div>' : "") +
+    '<div class="mvl">' + opt("", "لي (بدون موزع)") + DSL.map(function (x) { return opt(x.id, dLabel(x), x.active ? "" : "معطّل"); }).join("") + '</div>' +
+    '<div class="meta">يتغير رقم الواتساب في الباركود عند الزبون لوحده. النقاط التي دفعها الموزع السابق لا ترجع لوحدها.</div>' +
+    '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="mvgo" disabled onclick="moveRun()">نقل</button></div>');
+}
+function movePick(b) {
+  var l = document.querySelectorAll(".mvo"), i;
+  for (i = 0; i < l.length; i++) l[i].classList.toggle("on", l[i] === b);
+  MVT = b.getAttribute("data-id"); $("mvgo").disabled = false;
+}
+function moveSel() {
+  var ms = [], k;
+  for (k in SEL) if (find(k)) ms.push(k);
+  moveOpen(ms);
+}
+function moveRun() {
+  if (MVT === null || BUSY) return;
+  var to = MVT, ms = MVM.filter(function (m) { return (find(m) || {}).dist !== to; }), i = 0, done = 0, okN = 0, running = 0;
+  closeModal();
+  if (!ms.length) { say("هذه الأجهزة عنده أصلاً"); return; }
+  BUSY = true; bulkBar();
+  function finish() {
+    BUSY = false;
+    var left = 0, j;
+    for (j in SEL) left++;
+    if (!left) SELMODE = false;
+    viewRedraw(); bulkBar(); dsReload(true);
+    say(okN == ms.length ? "تم النقل إلى: " + (to ? distName(to) : "لي") : "تم نقل " + okN + " من " + ms.length + "، جرّب الباقي مرة ثانية");
+  }
+  function next() {
+    while (running < 6 && i < ms.length) {
+      running++;
+      (function (d) {
+        api("/api/admin/devices", "PUT", { mac: d.mac, active: d.active !== false, note: (d.note || "").trim(), dist: to || null }).then(function () {
+          d.dist = to; delete SEL[d.mac]; okN++;
+        }, function () {}).then(function () { running--; done++; if (done == ms.length) finish(); else next(); });
+      })(find(ms[i++]));
+    }
+  }
+  next();
 }
 // Deleting a device asks first, in a box of the page (not the dialog of the browser). A device that has time left (somebody uses
 // it, or has paid for it) is said to be so, with the days that it has.
@@ -932,6 +974,7 @@ function bulkBar() {
     '<button class="btn go" onclick="bulk(\'start\')"' + (BUSY ? " disabled" : "") + '>تفعيل +30 يوم</button>' +
     '<button class="btn" onclick="bulk(\'stop\')"' + (BUSY ? " disabled" : "") + '>إيقاف</button>' +
     (msgOk() ? '<button class="btn" onclick="msgSel()"' + (BUSY ? " disabled" : "") + '>✉ رسالة</button>' : "") +
+    (DSOK && DSL.length ? '<button class="btn" onclick="moveSel()"' + (BUSY ? " disabled" : "") + '>⇄ نقل</button>' : "") +
     '<button class="btn x" onclick="bulk(\'del\')"' + (BUSY ? " disabled" : "") + '>حذف</button>' +
     '<button class="btn" onclick="clearSel()">إلغاء</button>' : "";
 }
@@ -1394,14 +1437,23 @@ function listTry() {
       (x.key ? '<div class="meta">Device Key: <b class="mono">' + esc(x.key) + '</b> ' + copyBtn(x.key) + '</div>' : "") +
       '<div class="meta">' + info.join(" · ") + '</div>' +
       (x.phone ? '<div class="meta">واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b></div>' : "") +
+      (x.dname ? '<div class="meta dof">👤 تابع للموزع: <b>' + esc(x.dname + " (" + x.dcode + ")") + '</b>' + (x.dphone ? ' · <span class="mono" dir="ltr" style="unicode-bidi:isolate">+' + esc(x.dphone) + '</span>' : "") + '</div>' : "") +
       '<div class="meta">' + (x.before ? "طلب تجربة قبل هيك " + x.before + " مرة" : "أول طلب لهالجهاز") + '</div>' +
       (x.status == "done" && Date.now() < Date.parse(x.done) + DAY ? '<div class="meta">⏰ تنتهي التجربة ' + fmt(new Date(Date.parse(x.done) + DAY).toISOString()) + ' · رسالة تلقائية قبلها بنصف ساعة</div>' : "") +
       (d.msg && d.msg.text ? '<div class="msgnow"><b>✉ آخر رسالة أرسلتها (' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(d.msg.text) + '</div>' : "") +
       '<div class="acts">' + (x.status == "new" ? '<button class="btn pri" onclick="tryAdd(' + x.id + ')">＋ أضف التجربة</button><button class="btn" onclick="trySet(' + x.id + ',\'no\')">رفض</button>' : '') +
       (msgOk() ? '<button class="btn" onclick="tryMsg(' + x.id + ')">✉ أرسل رسالة للجهاز</button>' : '') +
+      (x.dphone ? '<a class="btn go" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(waUrl(x.dphone, tryFwd(x, note))) + '">↪ حوّل للموزع</a>' : "") +
       '<button class="btn" onclick="tryDev(\'' + x.mac + '\')">الجهاز</button>' +
       (x.status != "new" ? '<button class="btn x" onclick="tryDel(' + x.id + ')">حذف</button>' : '') + '</div></div>';
   }).join("");
+}
+// the request for his distributor, as a WhatsApp message (the Telegram button of the Worker sends the same)
+function tryFwd(x, note) {
+  var l = ["مرحباً " + x.dname + "،", "زبونك طلب تجربة مجانية من التطبيق:", "السيرفر: " + (x.sname || ""), "MAC: " + x.mac];
+  if (note) l.push("الاسم: " + note);
+  if (x.phone) l.push("واتساب الزبون: " + x.phone);
+  return l.join("\n");
 }
 function trOf(id) { for (var i = 0; i < TR.length; i++) if (TR[i].id == id) return TR[i]; return null; }
 function trySet(id, st) {
