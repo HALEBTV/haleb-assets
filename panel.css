@@ -336,3 +336,10 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 
 /* v49: who had a trial and is gone */
 .cu.gr{padding-inline-end:10px}.cu.gr .grs{color:#8a5a00}.cu.gr .grn{opacity:.75}.grh{display:block;padding:11px 14px;border-bottom:1px solid #e9eef8}
+/* v50: selection on the lists of requests, faults, ratings and moved devices */
+.mvsel{display:flex;align-items:center;gap:6px}.mvsel .mvr{flex:1;min-width:0}.mvsel.sel .mvr{background:#fdeeee}
+.ishead:empty{display:none}.ishead .selrow{margin-top:8px}
+.dsdevs .selrow .btn.selg{padding:6px 11px;font-size:13px;white-space:nowrap}
+.sbs.typed{border:1px dashed #d9a400;border-radius:12px;padding:6px 8px;margin-bottom:10px;background:#fffbea}
+.kv.ends p .lnk,.sbs.typed .lnk{font-size:18px;padding:0 6px}
+.meta.seen{color:#1a7f37;font-weight:600;margin:6px 4px}

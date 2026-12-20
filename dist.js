@@ -185,7 +185,7 @@ function meChips() {
 function meRows() {
   var list = meList(), n = Math.min(list.length, DSN[ME] || 10), h = "", i;
   for (i = 0; i < n; i++) h += cardD(list[i]);
-  return (h || '<div class="meta">' + (MEQ.trim() || MEF != "all" ? "لا يوجد جهاز هنا." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
+  return (list.length ? '<div class="selrow"><span></span>' + selGroupBtn('me', list.length) + '</div>' : "") + (h || '<div class="meta">' + (MEQ.trim() || MEF != "all" ? "لا يوجد جهاز هنا." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';meFind()">عرض المزيد (' + (list.length - n) + ')</button>' : "");
 }
 // typing redraws only the list, so the box keeps the cursor
@@ -392,7 +392,7 @@ function dsDevs(x) {
     var lg = last[list[i].mac];
     h += cardD(list[i], lg ? 'فعّلها الموزع: <b>' + mLabel(lg.months) + '</b> · ' + ago(lg.ts) + (cnt[list[i].mac] > 1 ? ' · ' + cnt[list[i].mac] + ' مرات' : '') : "");
   }
-  return '<div class="dsdevs"><b>أجهزة الموزع (' + list.length + ')</b>' +
+  return '<div class="dsdevs"><div class="selrow"><b>أجهزة الموزع (' + list.length + ')</b>' + selGroupBtn(x.id, list.length) + '</div>' +
     (list.length > 1 ? sortSel("dss-" + x.id, how, "DSS[\'" + x.id + "\']=this.value;dsDraw()", SORTS_DS.concat(SORTS_DV)) : "") + (h || '<div class="meta">لا أجهزة له بعد.</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + x.id + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
 }
@@ -925,8 +925,11 @@ function dvList() {
   $("dvchips").innerHTML = CHIPS.map(function (c) {
     return '<button class="chip' + (!q && DVF == c[0] ? " on" : "") + (q ? " dim" : "") + '" onclick="DVQ=\'\';$(\'dvq\').value=\'\';DVF=\'' + c[0] + '\';DVSHOW=50;dvList()">' + c[1] + ' <b>' + cn[c[0]] + '</b></button>';
   }).join("");
+  DVV = v.map(function (d) { return d.mac; });
+  for (var j in DVSEL) if (!dvFind(j)) delete DVSEL[j];
   $("dvinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل أجهزتك: " + v.length : (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
-    '<button class="lnk" id="dvref" onclick="dvReload()">↻ تحديث</button></div>';
+    '<span class="selact">' + (v.length || DVSELON ? '<button class="btn selb' + (DVSELON ? " pri" : "") + '" onclick="dvSelBtn()">' + (DVSELON ? "إلغاء التحديد" : "تحديد الكل") + '</button>' : "") +
+    '<button class="lnk" id="dvref" onclick="dvReload()">↻ تحديث</button></span></div>';
   for (i = 0; i < n; i++) h += dvCard(v[i]);
   if (!h) {
     var mac = q ? normMac(q) : "";
@@ -935,6 +938,71 @@ function dvList() {
   }
   $("dvlist").innerHTML = h;
   $("dvmore").innerHTML = v.length > n ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="DVSHOW+=50;dvList()">عرض المزيد (' + (v.length - n) + ')</button>' : "";
+  dvBar();
+}
+// v50 (the owner: «زر تحديد الكل بكل خانة»): the distributor selects his devices and extends them in one go; the points are shown
+// before, and each device is paid with its own reference (a retry never pays twice)
+var DVSEL = {}, DVSELON = false, DVV = [];
+function dvSelN() { var n = 0, k; for (k in DVSEL) n++; return n; }
+function dvSelBtn() {
+  if (DVSELON) { DVSELON = false; DVSEL = {}; dvList(); return; }
+  DVSELON = true; DVSEL = {};
+  DVV.forEach(function (m) { var d = dvFind(m); if (d && d._st != "stopped") DVSEL[m] = 1; });
+  bk(function () { return DVSELON; }, function () { DVSELON = false; DVSEL = {}; dvList(); });
+  dvList();
+}
+function dvSel(m, on) {
+  if (on) DVSEL[m] = 1; else delete DVSEL[m];
+  var e = $("dv-" + kid(m)); if (e) e.classList.toggle("sel", !!on);
+  dvBar();
+}
+function dvBar() {
+  var e = $("bulk"), n = dvSelN(), on = DVSELON && n > 0;
+  if (!e) return;
+  document.body.classList.toggle("hasbulk", on);
+  e.style.display = on ? "flex" : "none";
+  e.innerHTML = on ? '<b>محدد: ' + n + '</b><button class="btn go" onclick="dvBulkOpen()"' + (DVBUSY ? " disabled" : "") + '>تمديد / تفعيل</button>' +
+    '<button class="btn" onclick="dvSelBtn()">إلغاء</button>' : "";
+}
+function dvBulkOpen() {
+  var ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped"; });
+  if (!ms.length || DVBUSY) return;
+  modal('<h3 style="margin:0 0 6px">تمديد ' + ms.length + ' جهاز</h3><div class="meta">رصيدك ' + pts(DVM.points) + ' · يُضاف إلى المدة المتبقية لكل جهاز</div>' +
+    '<div class="pick">' + DVPLANS.map(function (p) {
+      var cost = p.points * ms.length;
+      return '<button class="btn" onclick="dvBulkRun(' + p.months + ')"' + (cost > DVM.points ? " disabled" : "") + '>' + dvPlanLabel(p) + '<small>' + pts(cost) + '</small></button>';
+    }).join("") + '</div><div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button></div>');
+}
+function dvBulkRun(months) {
+  var p = null, ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped"; });
+  DVPLANS.forEach(function (x) { if (x.months == months) p = x; });
+  if (!p || !ms.length || DVBUSY) return;
+  if (!confirm("تمديد " + ms.length + " جهاز لمدة " + dvPlanLabel(p) + " مقابل " + pts(p.points * ms.length) + "؟\nرصيدك بعد العملية: " + pts(DVM.points - p.points * ms.length) + ".")) return;
+  closeModal();
+  DVBUSY = true; dvBar();
+  var i = 0, okN = 0;
+  (function next() {
+    if (i >= ms.length) {
+      DVBUSY = false;
+      if (!dvSelN()) DVSELON = false;
+      dvList(); distLoad(true);
+      say("تم: " + okN + (okN < ms.length ? " · لم ينجح: " + (ms.length - okN) + " (ما زالت محددة)" : "") + " · رصيدك " + DVM.points);
+      return;
+    }
+    var m = ms[i++], d = dvFind(m);
+    if (!d) { next(); return; }
+    if (!d._ref) d._ref = randRef();
+    say("جارٍ التنفيذ... " + i + " / " + ms.length);
+    api("/api/dist/activate", "PUT", { mac: m, months: months, ref: d._ref }).then(function (r) {
+      d._ref = ""; d.expiry = r.expiry; d.active = true; d._st = stOf(d); DVM.points = r.points; delete DVSEL[m]; okN++;
+      var e = $("dvbal"); if (e) e.textContent = money(r.points);
+      next();
+    }, function (e) {
+      if (e && e.code === "ref used") d._ref = "";
+      if (e && e.code === "points") i = ms.length;
+      next();
+    });
+  })();
 }
 
 function dvCard(d) {
@@ -942,7 +1010,8 @@ function dvCard(d) {
   if (s != "stopped") acts += '<button class="btn go" onclick="dvPick(' + k + ')"' + b + '>' + (s == "active" ? "تمديد" : "تفعيل") + '</button>';
   acts += '<button class="btn" onclick="subOpen(\'d\',' + k + ')"' + b + '>+ اشتراك</button>' +
     '<button class="btn" onclick="dvOpen(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
-  return '<div class="card dev" id="dv-' + kid(m) + '"><div class="head">' +
+  return '<div class="card dev' + (DVSEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
+    (DVSELON && s != "stopped" ? '<label class="chk"><input type="checkbox"' + (DVSEL[m] ? " checked" : "") + ' onchange="dvSel(' + k + ',this.checked)"></label>' : "") +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) + '</div>' +
     '<div class="meta">' + metaOf(d) + '</div>' +
     (s == "stopped" ? '<div class="meta warn">موقوف من الإدارة: لا يمكن تفعيله، تواصل معها</div>' : "") +

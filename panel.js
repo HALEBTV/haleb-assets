@@ -205,7 +205,7 @@ window.addEventListener("popstate", function (ev) {
 function go(n) {
   var was = n != T ? pageNow() : null;
   navOpen(false);
-  if (n != T) { SEL = {}; SELMODE = false; if (isDevPage(n)) DQ = ""; }
+  if (n != T) { SEL = {}; SELMODE = false; isEnd(); if (isDevPage(n)) DQ = ""; }
   T = n; tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
   if (was) bk(function () { return true; }, function () { pageTo(was); });
   // a page of devices that is opened after a while shows the devices as they are now (nothing is drawn again if nothing changed)
@@ -511,6 +511,10 @@ function mergeD(list) {
     var o = old[n.mac];
     if (o && o._busy) { o.last_seen = n.last_seen; o.key = n.key || o.key; out.push(o); continue; }
     if (o) { n._open = o._open; n._pick = o._pick; }
+    // v50: a list asked for before a save and answered after it would put the old date back: what was just saved stays ~20 s
+    if (o && o._kept && Date.now() - o._kept < KEEPMS) {
+      n.expiry = o.expiry; n.active = o.active; n.note = o.note; n.dist = o.dist; n.phone = o.phone; n.mine = o.mine || n.mine; n._kept = o._kept;
+    }
     out.push(prep(n));
   }
   D = out;
@@ -642,7 +646,7 @@ function cardD(d, extra) {
   if (msgOk()) acts += '<button class="btn" onclick="msgOpen([' + k + '])"' + b + '>✉ رسالة</button>';
   // the name of the device opens its details (there is no button for that)
   return '<div class="card dev' + (SEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
-    (SELMODE && isDevPage() ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    (SELMODE && selPage() ? '<label class="chk"><input type="checkbox"' + (SEL[m] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (d._open ? "true" : "false") + '" onclick="openD(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openD(' + k + ')}">' +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d, true) +
     '<i class="chev" aria-hidden="true">' + (d._open ? "⌃" : "⌄") + '</i></div></div>' +
@@ -829,8 +833,12 @@ function body(d, send) {
   return o;
 }
 // one change of a device, saved at once; when the server does not accept it, the change is taken back
+var KEEPMS = 20000;
 function quick(d, change, msg, send, then) {
-  if (d._busy || BUSY) return;
+  // v50: a tap while the device (or a selection) is being saved is not lost without a word
+  if (BUSY) { say("لحظة، عم يحفظ..."); return; }
+  // (not queued: a double tap must not extend twice)
+  if (d._busy) { say("لحظة، عم يحفظ..."); return; }
   var o = { expiry: d.expiry, active: d.active, note: d.note, dist: d.dist, phone: d.phone };
   change();
   d._busy = true; d._pick = false; d._st = stOf(d);
@@ -838,7 +846,7 @@ function quick(d, change, msg, send, then) {
   api("/api/admin/devices", "PUT", body(d, send)).then(function () {
     // a later end: the server marks the device as the seller's (v35); the list here knows it at once
     if (send && send.exp && t0(d.expiry) > t0(o.expiry)) d.mine = true;
-    d._busy = false; viewRedraw(); say(typeof msg == "function" ? msg() : msg);
+    d._busy = false; d._kept = Date.now(); viewRedraw(); say(typeof msg == "function" ? msg() : msg);
     if (then) then();
   }).catch(function (e) {
     d.expiry = o.expiry; d.active = o.active; d.note = o.note; d.dist = o.dist; d.phone = o.phone;
@@ -926,9 +934,14 @@ function listMov() {
     return '<button type="button" class="chip' + (MVF == c[0] ? " on" : "") + '" onclick="MVF=\'' + c[0] + '\';MVN=50;listMov()">' + c[1] + ' <b>' + n(c[0]).length + '</b></button>';
   }).join("");
   var l = n(MVF).filter(function (x) { return !q || [x.mac, x.note, mvWho(x.src, x.sname), mvWho(x.dst, x.dname)].join(" ").toLowerCase().indexOf(q) >= 0; });
+  var seen = {};
+  ISV.mv = l.filter(function (x) { if (!x.here || seen[x.mac]) return false; seen[x.mac] = 1; return true; }).map(function (x) { return x.mac; });
+  $("mvch").insertAdjacentHTML("afterend", '<div class="ishead" id="mvhead">' + isHead("mv") + '</div>');
+  var oh = document.querySelectorAll(".ishead"); if (oh.length > 1) oh[1].remove();
   $("mvlist").innerHTML = l.length ? '<section class="list">' + l.slice(0, MVN).map(function (x) {
     var row = '<span class="mvt"><b' + (x.note ? "" : ' class="mono"') + '>' + esc(x.note || x.mac) + '</b><small>' + esc(fmt(x.ts)) + '</small></span>' + (x.note ? '<small class="mono mvm">' + esc(x.mac) + '</small>' : "") +
       '<span class="mvw"><i>من</i><b>' + esc(mvWho(x.src, x.sname)) + '</b><i>إلى</i><b class="to">' + esc(mvWho(x.dst, x.dname)) + '</b></span><small>' + (MVH[x.how] || "") + (x.here ? "" : " · الجهاز محذوف") + '</small>';
+    if (IS.k == "mv" && x.here) return '<div class="mvsel' + (IS.ids[x.mac] ? " sel" : "") + '">' + isChk("mv", x.mac) + '<button type="button" class="mvr" onclick="openOne(\'' + esc(x.mac) + '\')">' + row + '</button></div>';
     return x.here ? '<button type="button" class="mvr" onclick="openOne(\'' + esc(x.mac) + '\')">' + row + '</button>' : '<div class="mvr">' + row + '</div>';
   }).join("") + '</section>' + (l.length > MVN ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="MVN+=50;listMov()">عرض المزيد (' + (l.length - MVN) + ')</button>' : "")
     : '<div class="card"><small class="hint">' + (MV.length ? "لا توجد نتائج" : "لا توجد أجهزة منقولة بعد. من الآن يُسجَّل هنا كل جهاز ينتقل.") + '</small></div>';
@@ -1061,8 +1074,108 @@ function addDev() {
   }).catch(fail);
 }
 
+
+// ---- v50: «تحديد الكل» on the other lists (the owner, 2026-12-20: «زر تحديد الكل بكل خانة»): trial requests, site requests, faults,
+// ratings and moved devices. One selection at a time: IS.k = which list, IS.ids = the chosen ones; ISV = what each list shows now.
+var IS = { k: "", ids: {} }, ISV = {};
+var ISP = { tr: TAB_TRY, wr: TAB_WEB, fl: TAB_FLT, fb: TAB_FB, mv: TAB_MOV };
+var ISDRAW = { tr: function () { listTry(); }, wr: function () { listWeb(); }, fl: function () { listFlt(); }, fb: function () { listFb(); }, mv: function () { listMov(); } };
+function isN() { var n = 0, k; for (k in IS.ids) n++; return n; }
+function isEnd() { IS = { k: "", ids: {} }; }
+function isHead(k) {
+  var v = ISV[k] || [], on = IS.k == k;
+  if (!v.length && !on) return "";
+  return '<div class="selrow"><span>' + (on ? "محدد: " + isN() + " من " + v.length : v.length + (k == "mv" ? " جهاز" : "")) + '</span>' +
+    '<button type="button" class="btn selb' + (on ? " pri" : "") + '" onclick="isAll(\'' + k + '\')">' + (on ? "إلغاء التحديد" : "تحديد الكل") + '</button></div>';
+}
+function isChk(k, id) {
+  return IS.k == k ? '<label class="chk" onclick="event.stopPropagation()"><input type="checkbox"' + (IS.ids[id] ? " checked" : "") + ' onchange="isPick(\'' + k + '\',\'' + id + '\',this.checked)"></label>' : "";
+}
+function isAll(k) {
+  if (IS.k == k) { isEnd(); ISDRAW[k](); bulkBar(); return; }
+  IS = { k: k, ids: {} };
+  (ISV[k] || []).forEach(function (id) { IS.ids[id] = 1; });
+  bk(function () { return IS.k == k; }, function () { isEnd(); if (T == ISP[k]) ISDRAW[k](); bulkBar(); });
+  ISDRAW[k](); bulkBar();
+}
+function isPick(k, id, on) { if (IS.k != k) return; if (on) IS.ids[id] = 1; else delete IS.ids[id]; var h = document.querySelector(".ishead"); if (h) h.innerHTML = isHead(k); bulkBar(); }
+var ISACT = {
+  // (no «تمّت» here: a done request starts the automatic end-of-trial messages of Worker v48, so only a real trial marks it)
+  tr: [["no", "رفض", ""], ["del", "حذف", "x"]],
+  wr: [["contacted", "تم التواصل", ""], ["done", "تم ✓", "go"]],
+  fl: [["copy", "📋 نسخ", ""], ["del", "مسح", "x"]],
+  fb: [["seen", "✓ تمت القراءة", ""], ["del", "حذف", "x"]],
+  mv: [["msg", "✉ رسالة", ""], ["move", "⇄ نقل", ""]]
+};
+function isBar() {
+  var e = $("bulk"), n = isN(), on = IS.k && ISP[IS.k] == T && n > 0;
+  document.body.classList.toggle("hasbulk", !!on);
+  e.style.display = on ? "flex" : "none";
+  e.innerHTML = on ? '<b>محدد: ' + n + '</b>' + ISACT[IS.k].filter(function (a) { return IS.k != "mv" || a[0] != "msg" || msgOk(); }).filter(function (a) { return IS.k != "mv" || a[0] != "move" || (DSOK && DSL.length); }).map(function (a) {
+    return '<button class="btn ' + a[2] + '" onclick="isRun(\'' + a[0] + '\')"' + (BUSY ? " disabled" : "") + '>' + a[1] + '</button>';
+  }).join("") + '<button class="btn" onclick="isAll(\'' + IS.k + '\')">إلغاء</button>' : "";
+}
+function isRun(a) {
+  var k = IS.k, ids = Object.keys(IS.ids);
+  if (!ids.length || BUSY) return;
+  if (k == "mv") {
+    var ms = ids.filter(function (m) { return find(m); });
+    if (!ms.length) { say("هذه الأجهزة محذوفة"); return; }
+    if (a == "msg") msgOpen(ms); else moveOpen(ms);
+    return;
+  }
+  if (k == "fl" && a == "copy") {
+    copyText(ids.map(function (id) { var f = flOf(id); return f ? f.mac + " · " + (FLK[f.kind] || f.kind) + (f.n > 1 ? " ×" + f.n : "") + (f.text ? " · " + f.text : "") + " · " + fmt(f.created) : ""; }).filter(Boolean).join("\n"));
+    return;
+  }
+  if (a == "del" && !confirm("حذف " + ids.length + (k == "fl" ? " عطل" : k == "fb" ? " ملاحظة" : " طلب") + " نهائياً؟")) return;
+  var one = function (id) {
+    if (k == "tr") return a == "del" ? api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); })
+      : api("/api/admin/trials", "PUT", { id: Number(id), status: a }).then(function () { var x = trOf(id); if (x) { x.status = a; x.done = new Date().toISOString(); } });
+    if (k == "wr") return api("/api/admin/webreq", "PUT", { id: Number(id), status: a }).then(function () { var x = wOf(id); if (x) x.status = a; });
+    if (k == "fl") return api("/api/admin/faults?id=" + id, "DELETE").then(function () { FL = FL.filter(function (f) { return f.id != id; }); });
+    if (k == "fb") return a == "del" ? api("/api/admin/feedback?id=" + id, "DELETE").then(function () { FB = FB.filter(function (f) { return f.id != id; }); })
+      : api("/api/admin/feedback", "PUT", { id: Number(id), seen: true }).then(function () { var f = fbOf(id); if (f) f.seen = true; });
+    return Promise.resolve();
+  };
+  BUSY = true; isBar();
+  var okN = 0, bad = {}, i = 0;
+  (function next() {
+    if (i >= ids.length) {
+      BUSY = false; IS.ids = bad;
+      if (!isN()) isEnd();
+      if (k == "tr") BADGE[TAB_TRY] = TR.filter(function (y) { return y.status == "new"; }).length;
+      if (k == "wr") BADGE[TAB_WEB] = WR.filter(function (y) { return y.status == "new"; }).length;
+      tabs(); if (T == ISP[k]) ISDRAW[k](); bulkBar();
+      say("تم: " + okN + (okN < ids.length ? " · لم ينجح: " + (ids.length - okN) : ""));
+      return;
+    }
+    var id = ids[i++];
+    one(id).then(function () { okN++; say("جارٍ التنفيذ... " + i + " / " + ids.length); next(); }, function () { bad[id] = 1; next(); });
+  })();
+}
+
 // the selection: one action for many devices (it is switched on in "خيارات")
-function bkSel() { bk(function () { return SELMODE; }, function () { SELMODE = false; SEL = {}; listD(); bulkBar(); }); }
+function bkSel() { bk(function () { return SELMODE; }, function () { SELMODE = false; SEL = {}; viewRedraw(); bulkBar(); }); }
+// v50: the pages where devices can be selected: the three pages of devices and «الموزعون» (a distributor's devices, «أجهزتي»)
+function selPage(n) { n = n == null ? T : n; return isDevPage(n) || n == TAB_DIST; }
+// «تحديد الكل» of one group on «الموزعون»: 'me' = «أجهزتي», else the id of a distributor. A second touch takes the group out again.
+function selGroup(g) {
+  var l = g == 'me' ? meList() : D.filter(function (v) { return v.dist === g; }), all = l.length > 0;
+  if (!l.length) return;
+  l.forEach(function (d) { if (!SEL[d.mac]) all = false; });
+  if (!SELMODE) { SELMODE = true; bkSel(); }
+  l.forEach(function (d) { if (all) delete SEL[d.mac]; else SEL[d.mac] = 1; });
+  var n = 0, k; for (k in SEL) n++;
+  if (!n) SELMODE = false;
+  viewRedraw(); bulkBar();
+}
+function selGroupBtn(g, n) {
+  if (n < 1) return '';
+  var l = g == 'me' ? meList() : D.filter(function (v) { return v.dist === g; }), all = SELMODE && l.length > 0;
+  l.forEach(function (d) { if (!SEL[d.mac]) all = false; });
+  return '<button type="button" class="btn sm selg' + (all ? ' pri' : '') + '" onclick="selGroup(\'' + g + '\')">' + (all ? '✓ إلغاء التحديد' : 'تحديد الكل (' + l.length + ')') + '</button>';
+}
 function toggleSel() {
   SELMODE = !SELMODE;
   if (!SELMODE) SEL = {};
@@ -1081,7 +1194,7 @@ function selAll(on) {
   viewD().forEach(function (d) { if (on) SEL[d.mac] = 1; else delete SEL[d.mac]; });
   listD();
 }
-function clearSel() { SEL = {}; listD(); }
+function clearSel() { SEL = {}; if (T == TAB_DIST) SELMODE = false; viewRedraw(); bulkBar(); }
 // «تحديد الكل»: the selection is switched on and everything that the list shows (all of it, also what is not drawn yet) is selected.
 // While there is a selection the same button ends it («إلغاء التحديد»).
 function selBtn() {
@@ -1091,9 +1204,10 @@ function selBtn() {
   selAll(true);
 }
 function bulkBar() {
+  if (IS.k) { isBar(); return; }
   var n = 0, k, e = $("bulk");
   for (k in SEL) n++;
-  var on = isDevPage() && SELMODE && n > 0;
+  var on = selPage() && SELMODE && n > 0;
   document.body.classList.toggle("hasbulk", on);
   e.style.display = on ? "flex" : "none";
   e.innerHTML = on ? '<b>محدد: ' + n + '</b>' +
@@ -1114,7 +1228,7 @@ function bulkOne(m, kind) {
   if (kind == "stop") ac = false;
   else { ac = true; ex = new Date(Math.max(Date.now(), t0(d.expiry)) + 30 * DAY).toISOString(); }
   return api("/api/admin/devices", "PUT", { mac: m, expiry: ex, active: ac, note: (d.note || "").trim() }).then(function () {
-    d.expiry = ex; d.active = ac; d._st = stOf(d); delete SEL[m];
+    d.expiry = ex; d.active = ac; d._st = stOf(d); d._kept = Date.now(); delete SEL[m];
     return true;
   }, function () { return false; });
 }
@@ -1155,7 +1269,7 @@ function bulkRun(kind) {
     var left = 0, j;
     for (j in SEL) left++;
     if (!left) SELMODE = false;
-    listD();
+    viewRedraw(); bulkBar();
     say("تم: " + okN + (okN < ms.length ? " · لم ينجح: " + (ms.length - okN) + " (ما زالت محددة)" : ""));
   }
   function next() {
@@ -1188,7 +1302,90 @@ function subNow(d) {
     (end ? " · ينتهي " + end : "") + (d.sub.at ? ' <small class="hint">(منذ ' + esc(ago(d.sub.at)) + ')</small>' : "") + '</div>';
 }
 function MSGSHOW(d) { var p = rdPhone([d.mac]); return p ? d.msg.text.split(PMARK).join("\u200e+" + p) : d.msg.text; }
+
+// ---- v50 (Worker v57): the subscription that the customer typed in the app himself (SHAMNA and the like): the panel sees its user and
+// password, may take it into the panel («انقلو للوحة»: it becomes one of «اشتراكات الزبون», editable) or delete it (the app forgets it)
+function typedBlock(d) {
+  var t = d.sub && d.sub.typed;
+  if (!t || !t.pu) return "";
+  var k = "'" + d.mac + "'", b = d._busy ? " disabled" : "", name = t.pk || plSrvName(t.ps) || "سيرفر";
+  var line = function (a, v, x) { return '<p><small>' + a + '</small><b>' + v + '</b>' + (x || "") + '</p>'; };
+  return '<div class="sbs typed"><div class="sbh">كتبه الزبون بالتطبيق</div><section class="kv">' + line("السيرفر", esc(name)) +
+    line("المستخدم", '<span class="mono">' + esc(t.pu) + '</span>', copyBtn(t.pu)) +
+    (t.pp ? line("كلمة السر", '<span class="mono">' + esc(t.pp) + '</span>', copyBtn(t.pp)) : line("كلمة السر", '<small class="hint">بتبين لما يحدّث الزبون التطبيق</small>')) +
+    '<p id="se-typed"><small>المدة من السيرفر</small><b>' + seText(d.mac, "typed") + '</b><button type="button" class="lnk" onclick="seAsk(' + k + ',\'typed\')">🔄</button></p>' +
+    '</section><div class="row" style="margin:6px 0 4px">' + (t.pp && plSrvName(t.ps) ? '<button class="btn go" onclick="typedMove(' + k + ')"' + b + '>⬆ انقلو للوحة</button>' : "") +
+    '<button class="btn x" onclick="typedDel(' + k + ')"' + b + '>حذف</button></div></div>';
+}
+function typedForget(d) {
+  return api("/api/admin/typed", "PUT", { mac: d.mac, forget: true }).then(function () { if (d.sub) delete d.sub.typed; });
+}
+function typedMove(m) {
+  var d = find(m), t = d && d.sub && d.sub.typed;
+  if (!t || d._busy) return;
+  var twin = d.playlists.filter(function (p) { var c = plCreds(p); return c && c.u === t.pu && c.p === t.pp; })[0];
+  if (d.playlists.length >= MAXPL) { say("وصلت إلى الحد الأقصى: " + MAXPL + " اشتراكات"); return; }
+  if (!confirm("نقل اشتراك " + (t.pk || "") + " (" + t.pu + ") للوحة؟\nبيصير من «اشتراكات الزبون»: بتقدر تعدّلو أو تحذفو.")) return;
+  var list = twin ? d.playlists : d.playlists.concat([{ id: subNewId(d), name: "", server: String(t.ps), user: t.pu, pass: t.pp, by: "admin" }]);
+  d._busy = true; rOne();
+  subPut("a", d, list).then(function () { d.playlists = list; d.mine = true; return typedForget(d); }).then(function () {
+    d._busy = false; d._kept = Date.now(); rOne(); say("صار الاشتراك باللوحة ✓");
+  }).catch(function (e) { d._busy = false; rOne(); fail(e); });
+}
+function typedDel(m) {
+  var d = find(m);
+  if (!d || d._busy || !confirm("حذف الاشتراك اللي كتبه الزبون؟\nالتطبيق بينساه بأول فحص (خلال دقائق) وبيرجع لشاشة الباقات.")) return;
+  d._busy = true; rOne();
+  typedForget(d).then(function () { d._busy = false; rOne(); say("تم الحذف، التطبيق بينساه بأول فحص"); }).catch(function (e) { d._busy = false; rOne(); fail(e); });
+}
+// the end of each subscription read from its IPTV server (the owner: «بدي مباشر يقرء المدة»): on opening the page for the one in use,
+// and with 🔄 for any of them. The Worker writes the end of the one in use (sub.pe) at once.
+var SE = {};
+function seText(m, pl) {
+  var r = SE[m + "|" + pl];
+  if (!r) return '<small class="hint">اضغط 🔄</small>';
+  if (r.busy) return '<small class="hint">عم يقرأ…</small>';
+  if (r.err) return '<small class="hint">' + esc(r.err) + '</small>';
+  if (r.status == "refused") return '<span class="tag off">مرفوض: اسم أو كلمة سر غلط</span>';
+  if (!r.exp) return "بدون تاريخ انتهاء";
+  var left = r.exp - Date.now();
+  return (left > 0 ? "ينتهي " : "انتهى ") + esc(fmt(new Date(r.exp).toISOString())) + (r.trial ? ' <span class="tag">تجريبي</span>' : "") + (left > 0 && left < 2 * DAY ? ' <span class="tag off">قرّب</span>' : "");
+}
+function seAsk(m, pl, quiet) {
+  var key = m + "|" + pl;
+  if (SE[key] && SE[key].busy) return;
+  SE[key] = { busy: true }; seShow(m, pl);
+  api("/api/admin/subend?mac=" + encodeURIComponent(m) + "&pl=" + encodeURIComponent(pl)).then(function (r) {
+    SE[key] = r && r.ok ? r : { err: "ما في بيانات كافية لهالاشتراك" }; SE[key].t = Date.now();
+    var d = find(m);
+    if (r && r.written && d && d.sub) { d.sub.pe = r.exp; d._kept = 0; }
+    if (r && r.written && T == TAB_ONE && ONE == m) rOne(); else seShow(m, pl);
+  }).catch(function (e) {
+    SE[key] = { err: e && e.message === "404" ? "بتشتغل بعد تحديث الخادم" : "السيرفر ما ردّ", t: Date.now() }; seShow(m, pl);
+  });
+}
+function seShow(m, pl) { var e = $("se-" + (pl == "typed" ? "typed" : kid(pl))); if (e && ONE == m) e.querySelector("b").innerHTML = seText(m, pl); }
+function endsBlock(d) {
+  var l = d.playlists.filter(function (p) { return (isSrv(p) && p.user && p.pass) || plCreds(p); });
+  if (!l.length) return "";
+  var k = "'" + d.mac + "'";
+  return '<section class="kv ends">' + l.map(function (p) {
+    return '<p id="se-' + kid(p.id) + '"><small>' + esc(p.name || plSrvName(p.server) || "M3U") + (p.user ? " · " + esc(p.user) : "") + '</small><b>' + seText(d.mac, p.id) + '</b>' +
+      '<button type="button" class="lnk" onclick="seAsk(' + k + ',\'' + p.id + '\')">🔄</button></p>';
+  }).join("") + '</section>';
+}
+// opening the page: the subscription in use is read at once (once a minute at most)
+function seAuto(d) {
+  if (!d || !d.sub || !d.sub.pu) return;
+  var pl = d.sub.typed && d.sub.typed.pu === d.sub.pu ? "typed" : "", i;
+  if (!pl) for (i = 0; i < d.playlists.length; i++) { var c = d.playlists[i]; if (c.user === d.sub.pu || ((plCreds(c) || {}).u === d.sub.pu)) { pl = c.id; break; } }
+  var r = pl && SE[d.mac + "|" + pl];
+  if (pl && !(r && (r.busy || Date.now() - (r.t || 0) < 60000))) seAsk(d.mac, pl);
+}
 function msgNow(d) {
+  // v50 (Worker v57): the app says when the customer pressed «موافق»; the Worker then takes the message away
+  var ms = d.sub && d.sub.mseen;
+  if ((!d.msg || !d.msg.text) && ms && ms.at) return '<div class="meta seen">✓ شاف الزبون آخر رسالة بعثتها ' + esc(ago(ms.at)) + '</div>';
   if (!d.msg || !d.msg.text) return "";
   return '<div class="msgnow"><b>✉ رسالتك لهذا الجهاز (أُرسلت ' + esc(ago(new Date(Number(d.msg.id)).toISOString())) + '):</b>' + esc(MSGSHOW(d)) +
     '<div class="row" style="margin-top:6px"><button class="btn sm" onclick="msgClear([\'' + d.mac + '\'])">حذف الرسالة</button></div></div>';
@@ -1311,7 +1508,7 @@ function msgSend() {
   msgPut(MSGTO, text).then(function (r) {
     closeModal();
     if (MSGTO.length > 1) { SEL = {}; SELMODE = false; }
-    listD();
+    viewRedraw(); bulkBar();
     say("تم إرسال الرسالة إلى " + ((r && r.changed) || 0) + " جهاز");
   }).catch(function (e) {
     if (b) b.disabled = false;
@@ -1319,7 +1516,7 @@ function msgSend() {
   });
 }
 function msgClear(ms) {
-  msgPut(ms, "").then(function () { listD(); say("تم حذف الرسالة"); }).catch(fail);
+  msgPut(ms, "").then(function () { viewRedraw(); say("تم حذف الرسالة"); }).catch(fail);
 }
 
 // ---- the customers' notes and ratings (v34) -----------------------------------------------------------------
@@ -1349,6 +1546,8 @@ function listFb() {
     (rated ? '<span class="chip fbavg">متوسط التقييم <b>' + (Math.round(sum / rated * 10) / 10) + '</b> <span class="fbst"><span class="on">★</span></span></span>' : "") +
     '</div>' + (FB.some(function (f) { return f.text && f.stars; }) ? '<button type="button" class="btn" id="fbshb" style="width:100%;margin:8px 0 10px" onclick="fbShot()">📸 وضع التصوير</button>' : "");
   var l = FB.filter(function (f) { return FBQ != "new" || !f.seen; });
+  ISV.fb = l.map(function (f) { return String(f.id); });
+  $("fbbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("fb") + '</div>');
   if (!l.length) { $("fblist").innerHTML = '<div class="card"><small class="hint">' + (all ? "لا يوجد جديد." : "لم تصل أي ملاحظة بعد.") + '</small></div>'; return; }
   $("fblist").innerHTML = l.map(function (f) {
     var d = find(f.mac) || {}, note = f.note || d.note || "", place = placeOf({ country: f.country || d.country || "" });
@@ -1357,7 +1556,7 @@ function listFb() {
     if (place) meta.push(place);
     if (sub) meta.push('<span class="tag subtag">📺 ' + esc(sub) + (d.sub && d.sub.pu && d.sub.pk == sub ? " · " + esc(d.sub.pu) : "") + '</span>');
     if (!f.seen) meta.push('<span class="tag">جديد</span>');
-    return '<div class="card dev fb" id="fb-' + f.id + '"><div class="head"><div class="tap"><div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
+    return '<div class="card dev fb' + (IS.ids[f.id] && IS.k == "fb" ? " sel" : "") + '" id="fb-' + f.id + '"><div class="head">' + isChk("fb", f.id) + '<div class="tap"><div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
       (f.stars ? '<span class="pill fbpill">' + starsOf(f.stars) + '</span>' : "") + '</div></div>' +
       '<div class="meta">' + meta.join(" · ") + '</div>' +
       (f.text ? '<div class="msgnow fbtext">' + esc(f.text) + '</div>' : "") +
@@ -1537,8 +1736,9 @@ var ONE = "";
 function openOne(m) {
   if (!find(m)) { go(TAB_DEV); DQ = m; rD(); return; }
   var was = pageNow();
-  SEL = {}; SELMODE = false; ONE = m; T = TAB_ONE;
+  SEL = {}; SELMODE = false; isEnd(); ONE = m; T = TAB_ONE;
   tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
+  seAuto(find(m));
   bk(function () { return T == TAB_ONE; }, function () { pageTo(was); });
 }
 function oneBack() { if (BKI > 0 && bkLive(BKS[BKI])) history.back(); else go(TAB_DEV); }
@@ -1555,7 +1755,7 @@ function rOne() {
     '<h2>الزبون</h2><section class="kv frm"><label>الاسم<input type="text" id="onenote" value="' + esc(d.note) + '" placeholder="اسم الزبون" onchange="saveNote(' + k + ',this.value)"></label>' +
     '<label>رقم واتساب<input type="text" inputmode="tel" autocomplete="off" class="mono" dir="ltr" style="text-align:left" id="onephone" value="' + esc(d.phone || "") + '" placeholder="+963..." onchange="savePhone(' + k + ',this.value)"></label></section>' +
     '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' : "") +
-    subBlock("a", d) + msgNow(d) +
+    typedBlock(d) + subBlock("a", d) + endsBlock(d) + msgNow(d) +
     '<h2>الجهاز</h2><section class="kv">' + line("الحالة", seenOf(d)) + line("MAC", '<span class="mono">' + esc(d.mac) + '</span>', copyBtn(d.mac)) + (d.key ? line("Device Key", '<span class="mono">' + esc(d.key) + '</span>', copyBtn(d.key)) : "") +
     line("النوع", esc((d.sub && d.sub.md ? niceModel(d.sub.md) : "غير معروف") + (d.sub && d.sub.os ? " · أندرويد " + d.sub.os : ""))) + line("نسخة التطبيق", esc(appVer(d) || (d.last_seen ? "قديمة" : "لم يتصل بعد"))) + line("سُجّل", esc(fmt(d.created))) +
     '<p><small>انتهاء التفعيل</small><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)"></p>' +
@@ -1737,6 +1937,8 @@ function listWeb() {
     var st = x.status == "auto" || x.status == "dup" ? "done" : x.status;
     return (WRQ == "all" || st == WRQ) && (WRN == "all" || x.need == WRN);
   });
+  ISV.wr = l.map(function (x) { return String(x.id); });
+  $("wrbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("wr") + '</div>');
   if (!l.length) { $("wrlist").innerHTML = '<div class="card"><small class="hint">' + (WR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب من الموقع بعد.") + '</small></div>'; return; }
   $("wrlist").innerHTML = l.map(function (x) {
     var ne = WNE[x.need] || [x.need, "•"], tr = wTrialOf(x.id), info = [];
@@ -1757,7 +1959,7 @@ function listWeb() {
         : '<input type="text" id="wu' + x.id + '" class="mono" placeholder="المستخدم" autocomplete="off" autocapitalize="off">' +
           '<input type="text" id="wp' + x.id + '" class="mono" placeholder="كلمة السر" autocomplete="off" autocapitalize="off">') +
       '<button class="btn pri" style="width:100%;margin-top:6px" onclick="wSend(' + x.id + ')">أرسل البيانات للزبون على واتساب</button></div>' : '';
-    return '<div class="card dev"><div class="head"><div class="names"><div style="font-weight:700;font-size:17px">' + ne[1] + ' ' + esc(ne[0]) + ' <small class="hint">#' + x.id + '</small></div>' +
+    return '<div class="card dev' + (IS.ids[x.id] && IS.k == "wr" ? " sel" : "") + '"><div class="head">' + isChk("wr", x.id) + '<div class="names"><div style="font-weight:700;font-size:17px">' + ne[1] + ' ' + esc(ne[0]) + ' <small class="hint">#' + x.id + '</small></div>' +
       '<small><span dir="ltr" style="unicode-bidi:isolate">+' + esc(x.phone) + '</span> · ' + esc(wAgo(x.ts)) + '</small></div>' + pill + '</div>' +
       (info.length ? '<div class="meta">' + info.join(" · ") + '</div>' : '') + mac + trial +
       (x.note ? '<div class="meta">ملاحظة: ' + esc(x.note) + '</div>' : '') + quick +
@@ -1816,6 +2018,8 @@ function listTry() {
   var chip = function (q, label) { return '<button type="button" class="chip' + (TRQ == q ? " on" : "") + '" onclick="TRQ=\'' + q + '\';listTry()">' + label + '</button>'; };
   $("trbar").innerHTML = '<div class="chips">' + chip("new", "جديدة <b>" + n["new"] + "</b>") + chip("done", "تمّت <b>" + n.done + "</b>") + chip("no", "مرفوضة <b>" + n.no + "</b>") + chip("all", "الكل <b>" + TR.length + "</b>") + '</div>';
   var l = TR.filter(function (x) { return TRQ == "all" || x.status == TRQ; });
+  ISV.tr = l.map(function (x) { return String(x.id); });
+  $("trbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("tr") + '</div>');
   if (!l.length) { $("trlist").innerHTML = '<div class="card"><small class="hint">' + (TR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب تجربة بعد. يصل من زر «اطلب تجربة مجانية» في التطبيق.") + '</small></div>'; return; }
   $("trlist").innerHTML = l.map(function (x) {
     var d = find(x.mac) || {}, place = placeOf({ country: x.country || d.country || "" }), note = x.note || d.note || "";
@@ -1823,7 +2027,7 @@ function listTry() {
     if (x.md) info.push("📱 " + esc(niceModel(x.md)));
     if (place) info.push(place);
     var st = x.status == "done" ? '<span class="pill">تمّت ' + esc(ago(x.done)) + '</span>' : (x.status == "no" ? '<span class="pill off">مرفوض</span>' : '<span class="pill wait">جديد · ' + esc(ago(x.created)) + '</span>');
-    return '<div class="card dev"><div class="head"><div class="names"><div class="mac">' + esc(x.mac) + ' ' + copyBtn(x.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' + st + '</div>' +
+    return '<div class="card dev' + (IS.ids[x.id] && IS.k == "tr" ? " sel" : "") + '"><div class="head">' + isChk("tr", x.id) + '<div class="names"><div class="mac">' + esc(x.mac) + ' ' + copyBtn(x.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' + st + '</div>' +
       (x.key ? '<div class="meta">Device Key: <b class="mono">' + esc(x.key) + '</b> ' + copyBtn(x.key) + '</div>' : "") +
       '<div class="meta">' + info.join(" · ") + '</div>' +
       (x.phone ? '<div class="meta">واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b></div>' : "") +
@@ -1982,6 +2186,8 @@ function listFlt() {
   Object.keys(FLK).forEach(function (k) { if (n[k]) h += chip(k, FLK[k] + " <b>" + n[k] + "</b>"); });
   $("flbar").innerHTML = '<div class="chips">' + h + '</div>';
   var l = FL.filter(function (f) { return FLQ == "all" || f.kind == FLQ; });
+  ISV.fl = l.map(function (f) { return String(f.id); });
+  $("flbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("fl") + '</div>');
   if (!l.length) { $("fllist").innerHTML = '<div class="card"><small class="hint">' + (FL.length ? "لا يوجد هنا شيء." : "ما في أعطال. التطبيق (من نسخة 2.0.9) بيبعت العطل لحالو لما يصير.") + '</small></div>'; return; }
   $("fllist").innerHTML = l.map(function (f) {
     var d = find(f.mac) || {}, note = f.note || d.note || "", place = placeOf({ country: f.country || d.country || "" });
@@ -1990,7 +2196,7 @@ function listFlt() {
     if (f.av) info.push("نسخة " + esc(f.av));
     if (f.np) info.push("▶ " + esc(f.np));
     if (place) info.push(place);
-    return '<div class="card dev"><div class="head"><div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
+    return '<div class="card dev' + (IS.ids[f.id] && IS.k == "fl" ? " sel" : "") + '"><div class="head">' + isChk("fl", f.id) + '<div class="names"><div class="mac">' + esc(f.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' +
       '<span class="pill wait">' + esc(ago(f.created)) + '</span></div>' +
       '<div class="meta"><span class="tag vold">' + esc(FLK[f.kind] || f.kind) + '</span>' + (f.n > 1 ? ' <b>×' + f.n + '</b>' : '') + (f._new ? ' <span class="tag">جديد</span>' : '') + '</div>' +
       (f.text ? '<div class="meta">' + esc(f.text) + '</div>' : "") +
