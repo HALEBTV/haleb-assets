@@ -10,7 +10,7 @@ var LR = ROLE;
 var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 15;
 // The menu has five entries (v41): the home page, the customers, the requests, the distributors, and «المزيد», which leads to the pages
 // that are not needed every day (SETP). The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16, TAB_MOV = 17;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16, TAB_MOV = 17, TAB_GONE = 18;
 var NAV = [
   [TAB_HOME, "الرئيسية", "home"],
   [TAB_DEV, "الزبائن", "users"],
@@ -22,6 +22,7 @@ var NAV = [
 var SETP = [
   [TAB_NEW, "أجهزة جديدة", "فتحت التطبيق وتنتظر التفعيل", "newdev"],
   [TAB_EXP, "الأجهزة المنتهية", "من انتهى مؤخراً", "clock"],
+  [TAB_GONE, "أخدوا تجربة واختفوا", "ما فتحوا التطبيق من مدة", "eyeoff"],
   [TAB_MOV, "الأجهزة المنقولة", "من مين لمين ومتى", "swap"],
   [TAB_MSG, "رسالة لكل المستخدمين", "تظهر مرة لكل زبون", "chat"],
   [TAB_FB, "تقييم العملاء", "التقييم والملاحظات", "star"],
@@ -36,6 +37,7 @@ function setp(n) {
 }
 // the icons (one line each, drawn with a stroke like the ones of the login page)
 var IC = {
+  eyeoff: '<path d="M4 4l16 16M9.5 5.6A10 10 0 0 1 12 5.300c5 0 8.300 3.700 9.500 6.700a13 13 0 0 1-2.700 3.900M6.200 7.700A13 13 0 0 0 2.500 12c1.200 3 4.500 6.700 9.500 6.700a10 10 0 0 0 4.300-1"/>',
   swap: '<path d="M4 8.5h14M14.5 5 18 8.5 14.5 12M20 15.5H6M9.500 12 6 15.500 9.500 19"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   tv: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
@@ -210,7 +212,7 @@ function go(n) {
   if ((isDevPage(n) || n == TAB_HOME) && DLOAD && Date.now() - DLOAD > 60000 && !BUSY) reloadD(true);
 }
 // the three pages of devices: the new ones, the expired ones, and all of them («المزيد» leads to the last)
-function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_EXP || n == TAB_DEV; }
+function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_EXP || n == TAB_DEV || n == TAB_GONE; }
 // the way back of a page that «المزيد» leads to (a page that draws itself again, like the site, puts it in again)
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
@@ -680,14 +682,40 @@ function inOwner(d) { return DDF === "" || (DDF === "-" ? !d.dist : d.dist === D
 // time is over, the last to end first. «كل الأجهزة»: everything, with the chips and «خيارات». A search looks in all the devices
 // (what the page shows, and the chip and the distributor that were chosen, are put aside while one is typed).
 function viewD() {
-  var toks = qTokens(DQ), out = [], f = T == TAB_NEW ? "fresh" : (T == TAB_EXP ? "expired" : DF);
+  var toks = qTokens(DQ), out = [], f = T == TAB_NEW ? "fresh" : (T == TAB_EXP ? "expired" : DF), g = T == TAB_GONE ? goneMap() : null;
   for (var i = 0; i < D.length; i++) {
     var d = D[i];
     if (toks.length) { if (!devMatch(d, toks, true)) continue; }
+    else if (g) { if (GOF == "away" ? !isAway(d) : !g[d.mac]) continue; }
     else if (!passFilter(d, f) || (T == TAB_DEV && !inOwner(d))) continue;
     out.push(d);
   }
+  if (g) return out.sort(CMP.seen);
   return out.sort(T == TAB_NEW ? CMP[SRNEW] : (T == TAB_EXP ? CMP[SREXP] : CMP[DS]));
+}
+// v49: «أخدوا تجربة واختفوا» (the owner, 2026-12-17). Android does not say that an app was removed, so it is told by «آخر ظهور»: "try" had a
+// trial, has no subscription since, and did not open the app for two days; "away" is everybody who did not open it for a week.
+var GOF = "try";
+function seenAgo(d) { return Date.now() - (t0(d.last_seen) || t0(d.created)); }
+function isAway(d) { return seenAgo(d) >= 7 * DAY; }
+function goneMap() {
+  var tr = {}, o = {};
+  TR.forEach(function (x) { if (x.status == "done") tr[x.mac] = Math.max(tr[x.mac] || 0, t0(x.done || x.created)); });
+  D.forEach(function (d) {
+    var e = subEnd(d), si = d.sub && d.sub.since ? t0(d.sub.since) : 0, t = tr[d.mac] || 0;
+    // a subscription that ends within 50 hours of the first time it was seen is a trial (the same rule as the Worker's messages)
+    if (!t && e && si && e - si <= 50 * 3600000) t = si;
+    if (!t && (d.playlists.some(function (p) { return p.name == "تجربة"; }) || (d.msg && /باقة تجريبية|تجربتك المجانية/.test(d.msg.text || "")))) t = t0(d.created);
+    if (t && seenAgo(d) >= 2 * DAY && !(e > Date.now()) && !(e > t + 4 * DAY)) o[d.mac] = t;
+  });
+  return o;
+}
+function rowG(d) {
+  var k = "'" + d.mac + "'", s = [esc(srvOf(d)), d.dist ? "<u>" + esc(distName(d.dist) || "موزع محذوف") + "</u>" : "", placeOf(d)].filter(Boolean).join(" · ");
+  return '<div class="cu gr' + (SEL[d.mac] ? " sel" : "") + '" id="dv-' + kid(d.mac) + '">' +
+    (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[d.mac] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
+    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s + '</small><small class="grs">' + (d.last_seen ? "آخر ظهور " + esc(ago(d.last_seen)) : "لم يظهر بعد") + '</small></span></button>' +
+    (waPhone(d) ? '<button type="button" class="btn go sm" onclick="waOpen(' + k + ',\'back\')">واتساب</button>' : '<button type="button" class="btn sm grn" onclick="openOne(' + k + ')">أضف رقم</button>') + '</div>';
 }
 // «ينتهي قريباً»: it works and its time ends within a week
 var SOON = 7 * DAY;
@@ -739,18 +767,26 @@ function listD() {
   var full = T == TAB_DEV, more = "";
   AMORE.forEach(function (c) { if (DF == c[0]) more = c[1]; });
   $("dchips").innerHTML = full ? ACHIPS.filter(function (c) { return c[0] != "waiting" || cn.waiting || DF == "waiting"; }).map(function (c) { return chipBtn(c, cn, q); }).join("") : "";
+  if (T == TAB_GONE) {
+    var gm = goneMap(), gn = 0, ga = D.filter(isAway).length, gk;
+    for (gk in gm) gn++;
+    $("dchips").innerHTML = [["try", "🎬 أخدوا تجربة", gn], ["away", "غايبين من أسبوع", ga]].map(function (c) {
+      return '<button type="button" class="chip' + (!q && GOF == c[0] ? " on" : "") + '" onclick="DQ=\'\';$(\'dq\').value=\'\';GOF=\'' + c[0] + '\';SEL={};DSHOW=50;listD()">' + c[1] + ' <b>' + c[2] + '</b></button>';
+    }).join("");
+  }
   for (i = 0; i < v.length; i++) if (!SEL[v[i].mac]) { all = false; break; }
   var selb = v.length || SELMODE ? '<button class="btn selb" onclick="selBtn()">' + (SELMODE ? "إلغاء التحديد" : "تحديد الكل") + '</button>' : "";
   $("dinfo").innerHTML = '<div class="selrow"><span>' + (q ? "نتائج البحث في كل الأجهزة: " + v.length : (full && more ? more + ": " : "") + (v.length > n ? "عرض " + n + " من " + v.length : v.length + " جهاز")) + '</span>' +
     '<span class="selact">' + selb + (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</span></div>' +
     (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
   $("dopts").innerHTML = full && OPTS ? optsBox() : "";
-  for (i = 0; i < n; i++) h += full ? rowD(v[i]) : cardD(v[i]);
-  if (full && h) h = '<section class="list">' + h + '</section>';
+  for (i = 0; i < n; i++) h += T == TAB_GONE ? rowG(v[i]) : full ? rowD(v[i]) : cardD(v[i]);
+  if (T == TAB_GONE && h) h = '<small class="hint grh">' + (GOF == "away" && !q ? "ما فتحوا التطبيق من أسبوع وأكثر. انتبه: ممكن يكون بينهم زبون دافع." : "أخدوا تجربة، وما اشتركوا، وما فتحوا التطبيق من يومين وأكثر.") + '</small>' + h;
+  if ((full || T == TAB_GONE) && h) h = '<section class="list">' + h + '</section>';
   if (!h) {
     // a MAC that is not there: it can be added from here
     var mac = q ? normMac(q) : "";
-    h = '<div class="card">' + (q ? "لا توجد نتائج" : (T == TAB_NEW ? "لا توجد أجهزة جديدة الآن." : (T == TAB_EXP ? "لا توجد أجهزة منتهية." : (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.")))) +
+    h = '<div class="card">' + (q ? "لا توجد نتائج" : (T == TAB_NEW ? "لا توجد أجهزة جديدة الآن." : (T == TAB_GONE ? "لا يوجد أحد هنا الآن 👍" : T == TAB_EXP ? "لا توجد أجهزة منتهية." : (D.length ? "لا توجد نتائج" : "لا توجد أجهزة بعد.")))) +
       (mac ? '<div class="row" style="margin-top:8px"><button class="btn go" onclick="toggleAdd(\'' + mac + '\',true)">+ إضافة الجهاز ' + mac + '</button></div>' : "") + '</div>';
   }
   $("dlist").innerHTML = h;
@@ -1542,16 +1578,17 @@ function waPhone(d) {
   return t;
 }
 // ---- WhatsApp with a ready text: it opens the chat with the text written, the seller presses send, and it stays there ----
-var WAM = "", WAK = [["soon", "⏰ قرّب يخلص"], ["over", "🔔 انتهى"], ["done", "✅ تم التجديد"], ["login", "🔑 بيانات الدخول"], ["free", "✏️ من عندي"]];
+var WAM = "", WAK = [["soon", "⏰ قرّب يخلص"], ["over", "🔔 انتهى"], ["done", "✅ تم التجديد"], ["back", "👋 اشتقنا لك"], ["login", "🔑 بيانات الدخول"], ["free", "✏️ من عندي"]];
 function waText(k, d) {
   var n = d.note ? " " + d.note : "", s = srvOf(d), on = s ? " على سيرفر " + s : "", bye = "\n\nمع تحيات مركز حلب سات", p = d.playlists[0], l = endAt(d) - Date.now();
   if (k == "soon") return "مرحباً" + n + " 🌟\nاشتراكك" + on + (l > 0 ? " ينتهي خلال " + leftText(l) : " قارب على الانتهاء") + ".\nحتى لا تنقطع عنك المشاهدة، هل نجدّده لك؟" + bye;
   if (k == "over") return "مرحباً" + n + " 🌟\nانتهى اشتراكك" + on + ".\nللتجديد رد على هذه الرسالة." + bye;
   if (k == "done") return "مرحباً" + n + " 🌟\nتم تجديد اشتراكك" + on + " ✅\nإن لم يظهر، أغلق التطبيق وافتحه من جديد." + bye;
+  if (k == "back") return "مرحباً" + n + " 👋\nمعك مركز حلب سات.\nجرّبت تطبيقنا" + on + " وحابين نعرف رأيك.\n\nإذا واجهتك أي مشكلة خبرنا لنحلها، وإذا أعجبك منجهّزلك اشتراكك 🌟";
   if (k == "login") return "مرحباً" + n + " 🌟\nبيانات اشتراكك" + on + ":\n" + (p && isSrv(p) ? "اسم المستخدم: " + (p.user || "") + "\nكلمة المرور: " + (p.pass || "") : (p && p.url ? p.url : "اسم المستخدم: " + ((d.sub && d.sub.pu) || "") + "\nكلمة المرور: ")) + bye;
   return "";
 }
-function waOpen(m) {
+function waOpen(m, tpl) {
   var d = find(m);
   if (!d) return;
   if (!d.phone) { say("اكتب رقم واتساب الزبون أولاً"); var e = $("onephone"); if (e) e.focus(); return; }
@@ -1560,7 +1597,7 @@ function waOpen(m) {
   modal('<h3 style="margin:0 0 6px">واتساب' + (d.note ? ": " + esc(d.note) : "") + '</h3><div class="meta"><b class="mono" dir="ltr" style="unicode-bidi:isolate">+' + esc(waPhone(d)) + '</b></div>' +
     '<div class="chips wrap" id="wach" style="margin:10px 0 4px"></div><textarea id="watext" maxlength="1500" style="min-height:190px" placeholder="اكتب الرسالة..."></textarea>' +
     '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn go" id="wago" onclick="waSend()">فتح واتساب</button></div>');
-  waTpl(isOver(d) || d._st == "expired" ? "over" : "soon");
+  waTpl(tpl ? tpl : isOver(d) || d._st == "expired" ? "over" : "soon");
 }
 function waTpl(k) {
   $("wach").innerHTML = WAK.map(function (x) { return '<button type="button" class="chip' + (x[0] == k ? " on" : "") + '" onclick="waTpl(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join("");
@@ -1579,6 +1616,8 @@ function rHome() {
   td("gift", "#c4121c", "طلبات تجربة جديدة", tn.length ? "آخر طلب " + ago(tn[0].created) : "", tn.length, "go(TAB_TRY)");
   td("clock", "#a35f00", "تنتهي خلال يومين", "جدّدها قبل أن تنقطع", c.two, "goDevs('two')");
   td("bell", "#b02a58", "خلص اشتراكها", "الجهاز فعّال والاشتراك انتهى", c.over, "goDevs('over')");
+  var gm = goneMap(), gn = 0, gk; for (gk in gm) gn++;
+  td("eyeoff", "#5b6478", "أخدوا تجربة واختفوا", "ما فتحوا التطبيق من يومين", gn, "GOF='try';go(TAB_GONE)");
   td("globe", "#1e5fbf", "طلبات من الموقع", "تجربة وتجديد", BADGE[TAB_WEB], "go(TAB_WEB)");
   td("warn", "#7a4fb5", "أعطال جديدة", "من أجهزة الزبائن", BADGE[TAB_FLT], "go(TAB_FLT)");
   td("newdev", "#2c6e7f", "أجهزة جديدة", "فتحت التطبيق ولم تُفعّل بعد", fresh, "go(TAB_NEW)");

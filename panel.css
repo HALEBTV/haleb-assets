@@ -333,3 +333,6 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 /* v48: the message inside the form of a new subscription */
 .sbm{border-top:1px dashed #cdd8ee;margin-top:10px;padding-top:10px}.sbm textarea{width:100%;box-sizing:border-box;min-height:150px;margin:8px 0}
 .sbh2{display:flex;align-items:center;gap:10px;margin:8px 0 0}.sbh2 select{flex:1;margin:0}
+
+/* v49: who had a trial and is gone */
+.cu.gr{padding-inline-end:10px}.cu.gr .grs{color:#8a5a00}.cu.gr .grn{opacity:.75}.grh{display:block;padding:11px 14px;border-bottom:1px solid #e9eef8}
