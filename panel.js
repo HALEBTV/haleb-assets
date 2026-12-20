@@ -1317,9 +1317,9 @@ function typedBlock(d) {
   var line = function (a, v, x) { return '<p><small>' + a + '</small><b>' + v + '</b>' + (x || "") + '</p>'; };
   return '<div class="sbs typed"><div class="sbh">كتبه الزبون بالتطبيق</div><section class="kv">' + line("السيرفر", esc(name)) +
     line("المستخدم", '<span class="mono">' + esc(t.pu) + '</span>', copyBtn(t.pu)) +
-    (t.pp ? line("كلمة السر", '<span class="mono">' + esc(t.pp) + '</span>', copyBtn(t.pp)) : line("كلمة السر", '<small class="hint">بتبين لما يحدّث الزبون التطبيق</small>')) +
+    (t.pp ? line("كلمة السر", '<span class="mono">' + esc(t.pp) + '</span>', copyBtn(t.pp)) : line("كلمة السر", '<small class="hint">التطبيق ما بيبعتها</small>')) +
     '<p id="se-typed"><small>المدة من السيرفر</small><b>' + seText(d.mac, "typed") + '</b><button type="button" class="lnk" onclick="seAsk(' + k + ',\'typed\')">🔄</button></p>' +
-    '</section><div class="row" style="margin:6px 0 4px">' + (t.pp && plSrvName(t.ps) ? '<button class="btn go" onclick="typedMove(' + k + ')"' + b + '>⬆ انقلو للوحة</button>' : "") +
+    '</section><div class="row" style="margin:6px 0 4px">' + (plSrvName(t.ps) ? '<button class="btn go" onclick="typedMove(' + k + ')"' + b + '>⬆ انقلو للوحة</button>' : "") +
     '<button class="btn x" onclick="typedDel(' + k + ')"' + b + '>حذف</button></div></div>';
 }
 function typedForget(d) {
@@ -1328,10 +1328,13 @@ function typedForget(d) {
 function typedMove(m) {
   var d = find(m), t = d && d.sub && d.sub.typed;
   if (!t || d._busy) return;
-  var twin = d.playlists.filter(function (p) { var c = plCreds(p); return c && c.u === t.pu && c.p === t.pp; })[0];
+  // v52: app 2.1.6 does not send the password (Google Play Protect): the seller types it here
+  var pw = t.pp || String(prompt("اكتب كلمة السر لاشتراك " + t.pu + " لتنقلو للوحة:") || "").trim();
+  if (!pw) return;
+  var twin = d.playlists.filter(function (p) { var c = plCreds(p); return c && c.u === t.pu && c.p === pw; })[0];
   if (d.playlists.length >= MAXPL) { say("وصلت إلى الحد الأقصى: " + MAXPL + " اشتراكات"); return; }
-  if (!confirm("نقل اشتراك " + (t.pk || "") + " (" + t.pu + ") للوحة؟\nبيصير من «اشتراكات الزبون»: بتقدر تعدّلو أو تحذفو.")) return;
-  var list = twin ? d.playlists : d.playlists.concat([{ id: subNewId(d), name: "", server: String(t.ps), user: t.pu, pass: t.pp, by: "admin" }]);
+  if (t.pp && !confirm("نقل اشتراك " + (t.pk || "") + " (" + t.pu + ") للوحة؟\nبيصير من «اشتراكات الزبون»: بتقدر تعدّلو أو تحذفو.")) return;
+  var list = twin ? d.playlists : d.playlists.concat([{ id: subNewId(d), name: "", server: String(t.ps), user: t.pu, pass: pw, by: "admin" }]);
   d._busy = true; rOne();
   subPut("a", d, list).then(function () { d.playlists = list; d.mine = true; return typedForget(d); }).then(function () {
     d._busy = false; d._kept = Date.now(); rOne(); say("صار الاشتراك باللوحة ✓");
