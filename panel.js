@@ -205,6 +205,7 @@ window.addEventListener("popstate", function (ev) {
 function go(n) {
   var was = n != T ? pageNow() : null;
   navOpen(false);
+  if (n == TAB_WEB) { n = TAB_TRY; RQS = "web"; } else if (n == TAB_TRY && T != TAB_TRY) RQS = "all";
   if (n != T) { SEL = {}; SELMODE = false; isEnd(); if (isDevPage(n)) DQ = ""; }
   T = n; tabs(); draw(); bulkBar(); window.scrollTo(0, 0);
   if (was) bk(function () { return true; }, function () { pageTo(was); });
@@ -216,6 +217,7 @@ function isDevPage(n) { n = n == null ? T : n; return n == TAB_NEW || n == TAB_E
 // the way back of a page that «المزيد» leads to (a page that draws itself again, like the site, puts it in again)
 function backBtn() { return setp(T) ? '<button type="button" class="back" onclick="go(TAB_SET)">→ المزيد</button>' : ""; }
 function draw() {
+  if (T == TAB_WEB) { T = TAB_TRY; RQS = "web"; }
   if (T == TAB_HOME) rHome(); else if (T == TAB_ONE) rOne(); else if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
   else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_MOV) rMov(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (isReq(T)) $("view").insertAdjacentHTML("afterbegin", '<div class="rseg" id="rseg">' + segHtml() + '</div>');
@@ -267,7 +269,7 @@ function linkOpen() {
   var q = location.search, m = /[?&]trial=(\d+)/.exec(q), w = /[?&]go=web\b/.test(q);
   if (!m && !w) return false;
   try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
-  if (w) { T = TAB_WEB; return true; }
+  if (w) { T = TAB_TRY; RQS = "web"; TRQ = "new"; return true; }
   T = TAB_TRY; TRQ = "new"; LINKTR = Number(m[1]);
   return true;
 }
@@ -1078,8 +1080,8 @@ function addDev() {
 // ---- v50: «تحديد الكل» on the other lists (the owner, 2026-12-20: «زر تحديد الكل بكل خانة»): trial requests, site requests, faults,
 // ratings and moved devices. One selection at a time: IS.k = which list, IS.ids = the chosen ones; ISV = what each list shows now.
 var IS = { k: "", ids: {} }, ISV = {};
-var ISP = { tr: TAB_TRY, wr: TAB_WEB, fl: TAB_FLT, fb: TAB_FB, mv: TAB_MOV };
-var ISDRAW = { tr: function () { listTry(); }, wr: function () { listWeb(); }, fl: function () { listFlt(); }, fb: function () { listFb(); }, mv: function () { listMov(); } };
+var ISP = { rq: TAB_TRY, fl: TAB_FLT, fb: TAB_FB, mv: TAB_MOV };
+var ISDRAW = { rq: function () { listReq(); }, fl: function () { listFlt(); }, fb: function () { listFb(); }, mv: function () { listMov(); } };
 function isN() { var n = 0, k; for (k in IS.ids) n++; return n; }
 function isEnd() { IS = { k: "", ids: {} }; }
 function isHead(k) {
@@ -1101,8 +1103,8 @@ function isAll(k) {
 function isPick(k, id, on) { if (IS.k != k) return; if (on) IS.ids[id] = 1; else delete IS.ids[id]; var h = document.querySelector(".ishead"); if (h) h.innerHTML = isHead(k); bulkBar(); }
 var ISACT = {
   // (no «تمّت» here: a done request starts the automatic end-of-trial messages of Worker v48, so only a real trial marks it)
-  tr: [["no", "رفض", ""], ["del", "حذف", "x"]],
-  wr: [["contacted", "تم التواصل", ""], ["done", "تم ✓", "go"]],
+  // app requests: رفض / حذف (no bulk «تمّت»: it would start the trial-end messages); site requests: تم التواصل / تم ✓
+  rq: [["no", "رفض", "", "t"], ["contacted", "تم التواصل", "", "w"], ["done", "تم ✓", "go", "w"], ["del", "حذف", "x", "t"]],
   fl: [["copy", "📋 نسخ", ""], ["del", "مسح", "x"]],
   fb: [["seen", "✓ تمت القراءة", ""], ["del", "حذف", "x"]],
   mv: [["msg", "✉ رسالة", ""], ["move", "⇄ نقل", ""]]
@@ -1111,12 +1113,14 @@ function isBar() {
   var e = $("bulk"), n = isN(), on = IS.k && ISP[IS.k] == T && n > 0;
   document.body.classList.toggle("hasbulk", !!on);
   e.style.display = on ? "flex" : "none";
-  e.innerHTML = on ? '<b>محدد: ' + n + '</b>' + ISACT[IS.k].filter(function (a) { return IS.k != "mv" || a[0] != "msg" || msgOk(); }).filter(function (a) { return IS.k != "mv" || a[0] != "move" || (DSOK && DSL.length); }).map(function (a) {
-    return '<button class="btn ' + a[2] + '" onclick="isRun(\'' + a[0] + '\')"' + (BUSY ? " disabled" : "") + '>' + a[1] + '</button>';
+  var sub = function (a) { return a[3] ? Object.keys(IS.ids).filter(function (id) { return id.charAt(0) == a[3]; }).length : n; };
+  e.innerHTML = on ? '<b>محدد: ' + n + '</b>' + ISACT[IS.k].filter(function (a) { return sub(a) > 0; }).filter(function (a) { return IS.k != "mv" || a[0] != "msg" || msgOk(); }).filter(function (a) { return IS.k != "mv" || a[0] != "move" || (DSOK && DSL.length); }).map(function (a) {
+    return '<button class="btn ' + a[2] + '" onclick="isRun(\'' + a[0] + '\')"' + (BUSY ? " disabled" : "") + '>' + a[1] + (a[3] && sub(a) < n ? " (" + sub(a) + ")" : "") + '</button>';
   }).join("") + '<button class="btn" onclick="isAll(\'' + IS.k + '\')">إلغاء</button>' : "";
 }
 function isRun(a) {
-  var k = IS.k, ids = Object.keys(IS.ids);
+  var k = IS.k, ids = Object.keys(IS.ids), all0 = ids.slice(), act = (ISACT[k] || []).filter(function (x) { return x[0] == a; })[0];
+  if (act && act[3]) ids = ids.filter(function (id) { return id.charAt(0) == act[3]; });
   if (!ids.length || BUSY) return;
   if (k == "mv") {
     var ms = ids.filter(function (m) { return find(m); });
@@ -1130,9 +1134,10 @@ function isRun(a) {
   }
   if (a == "del" && !confirm("حذف " + ids.length + (k == "fl" ? " عطل" : k == "fb" ? " ملاحظة" : " طلب") + " نهائياً؟")) return;
   var one = function (id) {
-    if (k == "tr") return a == "del" ? api("/api/admin/trials?id=" + id, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != id; }); })
-      : api("/api/admin/trials", "PUT", { id: Number(id), status: a }).then(function () { var x = trOf(id); if (x) { x.status = a; x.done = new Date().toISOString(); } });
-    if (k == "wr") return api("/api/admin/webreq", "PUT", { id: Number(id), status: a }).then(function () { var x = wOf(id); if (x) x.status = a; });
+    if (k == "rq" && id.charAt(0) == "t") { var ti = id.slice(1);
+      return a == "del" ? api("/api/admin/trials?id=" + ti, "DELETE").then(function () { TR = TR.filter(function (x) { return x.id != ti; }); })
+        : api("/api/admin/trials", "PUT", { id: Number(ti), status: a }).then(function () { var x = trOf(ti); if (x) { x.status = a; x.done = new Date().toISOString(); } }); }
+    if (k == "rq") { var wi = id.slice(1); return api("/api/admin/webreq", "PUT", { id: Number(wi), status: a }).then(function () { var x = wOf(wi); if (x) x.status = a; }); }
     if (k == "fl") return api("/api/admin/faults?id=" + id, "DELETE").then(function () { FL = FL.filter(function (f) { return f.id != id; }); });
     if (k == "fb") return a == "del" ? api("/api/admin/feedback?id=" + id, "DELETE").then(function () { FB = FB.filter(function (f) { return f.id != id; }); })
       : api("/api/admin/feedback", "PUT", { id: Number(id), seen: true }).then(function () { var f = fbOf(id); if (f) f.seen = true; });
@@ -1143,9 +1148,9 @@ function isRun(a) {
   (function next() {
     if (i >= ids.length) {
       BUSY = false; IS.ids = bad;
+      all0.forEach(function (id) { if (ids.indexOf(id) < 0) IS.ids[id] = 1; });
       if (!isN()) isEnd();
-      if (k == "tr") BADGE[TAB_TRY] = TR.filter(function (y) { return y.status == "new"; }).length;
-      if (k == "wr") BADGE[TAB_WEB] = WR.filter(function (y) { return y.status == "new"; }).length;
+      if (k == "rq") { BADGE[TAB_TRY] = TR.filter(function (y) { return y.status == "new"; }).length; BADGE[TAB_WEB] = WR.filter(function (y) { return y.status == "new"; }).length; }
       tabs(); if (T == ISP[k]) ISDRAW[k](); bulkBar();
       say("تم: " + okN + (okN < ids.length ? " · لم ينجح: " + (ids.length - okN) : ""));
       return;
@@ -1813,12 +1818,12 @@ function rHome() {
   var c = counts(), n = function (x) { return Number(x).toLocaleString("en-US"); }, fresh = D.filter(isFresh).length, rows = [];
   var td = function (i, col, t, s, v, f) { if (v) rows.push('<button type="button" class="td" onclick="' + f + '"><i style="color:' + col + ';background:' + col + '1c">' + ic(i) + '</i><span><b>' + t + '</b><small>' + s + '</small></span><em style="background:' + col + '">' + n(v) + '</em></button>'); };
   var tn = TR.filter(function (x) { return x.status == "new"; });
-  td("gift", "#c4121c", "طلبات تجربة جديدة", tn.length ? "آخر طلب " + ago(tn[0].created) : "", tn.length, "go(TAB_TRY)");
+  var wn = BADGE[TAB_WEB] || 0, rqSub = [tn.length ? "📱 " + tn.length + " من التطبيق" : "", wn ? "🌐 " + wn + " من الموقع" : ""].filter(Boolean).join(" · ");
+  td("gift", "#c4121c", "طلبات جديدة", rqSub, tn.length + wn, "RQS='all';TRQ='new';go(TAB_TRY)");
   td("clock", "#a35f00", "تنتهي خلال يومين", "جدّدها قبل أن تنقطع", c.two, "goDevs('two')");
   td("bell", "#b02a58", "خلص اشتراكها", "الجهاز فعّال والاشتراك انتهى", c.over, "goDevs('over')");
   var gm = goneMap(), gn = 0, gk; for (gk in gm) gn++;
   td("eyeoff", "#5b6478", "أخدوا تجربة واختفوا", "ما فتحوا التطبيق من يومين", gn, "GOF='try';go(TAB_GONE)");
-  td("globe", "#1e5fbf", "طلبات من الموقع", "تجربة وتجديد", BADGE[TAB_WEB], "go(TAB_WEB)");
   td("warn", "#7a4fb5", "أعطال جديدة", "من أجهزة الزبائن", BADGE[TAB_FLT], "go(TAB_FLT)");
   td("newdev", "#2c6e7f", "أجهزة جديدة", "فتحت التطبيق ولم تُفعّل بعد", fresh, "go(TAB_NEW)");
   var st = function (v, t, f, col) { return '<button type="button" onclick="goDevs(\'' + f + '\')"><b' + (col ? ' style="color:' + col + '"' : "") + '>' + n(v) + '</b>' + t + '</button>'; };
@@ -1833,9 +1838,10 @@ function rHome() {
     (ev.length ? '<h2>آخر ما صار</h2><section class="log">' + ev.map(function (x) { return '<p><span><b>' + esc(x[1]) + '</b> ' + esc(x[2]) + '</span><small>' + ago(new Date(x[0]).toISOString()) + '</small></p>'; }).join("") + '</section>' : "") + '</div>';
 }
 // ---- the three kinds of requests in one place ----
-var RSEG = [[TAB_TRY, "التطبيق"], [TAB_WEB, "الموقع"], [TAB_FLT, "الأعطال"]];
+var RSEG = [[TAB_TRY, "الطلبات"], [TAB_FLT, "الأعطال"]];
+function rsegN(n) { return n == TAB_TRY ? (BADGE[TAB_TRY] || 0) + (BADGE[TAB_WEB] || 0) : BADGE[n] || 0; }
 function isReq(n) { return n == TAB_TRY || n == TAB_WEB || n == TAB_FLT; }
-function segHtml() { return RSEG.map(function (s) { return '<button type="button" class="' + (T == s[0] ? "on" : "") + '" onclick="go(' + s[0] + ')">' + s[1] + (BADGE[s[0]] ? " <b>" + BADGE[s[0]] + "</b>" : "") + '</button>'; }).join(""); }
+function segHtml() { return RSEG.map(function (s) { return '<button type="button" class="' + (T == s[0] ? "on" : "") + '" onclick="go(' + s[0] + ')">' + s[1] + (rsegN(s[0]) ? " <b>" + rsegN(s[0]) + "</b>" : "") + '</button>'; }).join(""); }
 
 shell();
 // ---- «متصل الآن» must be true now ---------------------------------------------------------------------------------------
@@ -1925,22 +1931,7 @@ function rWeb() {
   });
 }
 function wTrialOf(id) { for (var i = 0; i < WT.length; i++) if (WT[i].req_id == id && WT[i].ok) return WT[i]; return null; }
-function listWeb() {
-  var n = { "new": 0, contacted: 0, done: 0 };
-  WR.forEach(function (x) { var k = x.status == "auto" || x.status == "dup" ? "done" : x.status; n[k] = (n[k] || 0) + 1; });
-  var chip = function (v, q, label, f) { return '<button type="button" class="chip' + (v == q ? " on" : "") + '" onclick="' + f + '=\'' + q + '\';listWeb()">' + label + '</button>'; };
-  var kinds = chip(WRN, "all", "كل الأنواع", "WRN");
-  [["trial", "تجربة"], ["renew", "تجديد"], ["new", "جديد"], ["problem", "مشكلة"], ["activate", "تفعيل"]].forEach(function (k) { kinds += chip(WRN, k[0], k[1], "WRN"); });
-  $("wrbar").innerHTML = '<div class="chips">' + chip(WRQ, "new", "جديدة <b>" + n["new"] + "</b>", "WRQ") + chip(WRQ, "contacted", "تم التواصل <b>" + n.contacted + "</b>", "WRQ") +
-    chip(WRQ, "done", "تمّت <b>" + n.done + "</b>", "WRQ") + chip(WRQ, "all", "الكل <b>" + WR.length + "</b>", "WRQ") + '</div><div class="chips">' + kinds + '</div>';
-  var l = WR.filter(function (x) {
-    var st = x.status == "auto" || x.status == "dup" ? "done" : x.status;
-    return (WRQ == "all" || st == WRQ) && (WRN == "all" || x.need == WRN);
-  });
-  ISV.wr = l.map(function (x) { return String(x.id); });
-  $("wrbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("wr") + '</div>');
-  if (!l.length) { $("wrlist").innerHTML = '<div class="card"><small class="hint">' + (WR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب من الموقع بعد.") + '</small></div>'; return; }
-  $("wrlist").innerHTML = l.map(function (x) {
+function wrCard(x) {
     var ne = WNE[x.need] || [x.need, "•"], tr = wTrialOf(x.id), info = [];
     if (x.sub) info.push('السيرفر: <b>' + esc(WSU[x.sub] || x.sub) + '</b>');
     if (x.device) info.push('الجهاز: ' + esc(WDV[x.device] || x.device));
@@ -1959,21 +1950,20 @@ function listWeb() {
         : '<input type="text" id="wu' + x.id + '" class="mono" placeholder="المستخدم" autocomplete="off" autocapitalize="off">' +
           '<input type="text" id="wp' + x.id + '" class="mono" placeholder="كلمة السر" autocomplete="off" autocapitalize="off">') +
       '<button class="btn pri" style="width:100%;margin-top:6px" onclick="wSend(' + x.id + ')">أرسل البيانات للزبون على واتساب</button></div>' : '';
-    return '<div class="card dev' + (IS.ids[x.id] && IS.k == "wr" ? " sel" : "") + '"><div class="head">' + isChk("wr", x.id) + '<div class="names"><div style="font-weight:700;font-size:17px">' + ne[1] + ' ' + esc(ne[0]) + ' <small class="hint">#' + x.id + '</small></div>' +
+    return '<div class="card dev' + (IS.ids["w" + x.id] && IS.k == "rq" ? " sel" : "") + '"><div class="head">' + isChk("rq", "w" + x.id) + '<div class="names"><div style="font-weight:700;font-size:17px">' + ne[1] + ' ' + esc(ne[0]) + ' <span class="src web">🌐 من الموقع</span></div>' +
       '<small><span dir="ltr" style="unicode-bidi:isolate">+' + esc(x.phone) + '</span> · ' + esc(wAgo(x.ts)) + '</small></div>' + pill + '</div>' +
       (info.length ? '<div class="meta">' + info.join(" · ") + '</div>' : '') + mac + trial +
       (x.note ? '<div class="meta">ملاحظة: ' + esc(x.note) + '</div>' : '') + quick +
       '<div class="acts"><a class="btn go" href="https://wa.me/' + esc(x.phone) + '" target="_blank" rel="noopener">واتساب الزبون</a>' +
       (x.status == "new" ? '<button class="btn" onclick="wSet(' + x.id + ',\'contacted\')">تم التواصل</button>' : '') +
       (x.status == "new" || x.status == "contacted" ? '<button class="btn" onclick="wSet(' + x.id + ',\'done\')">تم ✓</button>' : '') + '</div></div>';
-  }).join("");
 }
 function wOf(id) { for (var i = 0; i < WR.length; i++) if (WR[i].id == id) return WR[i]; return null; }
 function wSet(id, st) {
   return api("/api/admin/webreq", "PUT", { id: id, status: st }).then(function () {
     var x = wOf(id); if (x) x.status = st;
     BADGE[TAB_WEB] = WR.filter(function (y) { return y.status == "new"; }).length; tabs();
-    if (T == TAB_WEB) listWeb();
+    if (T == TAB_TRY) listReq();
   }).catch(fail);
 }
 // the same message as renew's own page sends
@@ -2003,31 +1993,30 @@ var TRQ = "new", TRID = 0, TRT = "server";
 function rTry() {
   $("view").innerHTML = '<div id="tgbox"></div><div id="trbar"></div><div id="trlist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
   tgLoad();
+  // the site's requests come with them (a site that cannot be read leaves the app's requests alone)
+  var wr = api("/api/admin/webreq").then(function (o) {
+    WR = (o && o.requests) || []; WT = (o && o.trials) || [];
+    BADGE[TAB_WEB] = WR.filter(function (x) { return x.status == "new"; }).length;
+  }, function () {});
   api("/api/admin/trials").then(function (l) {
     TR = Array.isArray(l) ? l : []; TRLOAD = true;
-    BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length; tabs();
-    if (T == TAB_TRY) { listTry(); linkTrial(); }
+    BADGE[TAB_TRY] = TR.filter(function (x) { return x.status == "new"; }).length;
+    return wr;
+  }).then(function () {
+    tabs();
+    if (T == TAB_TRY) { listReq(); linkTrial(); }
   }).catch(function (e) {
     if (T != TAB_TRY) return;
     $("trlist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
   });
 }
-function listTry() {
-  var n = { "new": 0, done: 0, no: 0 };
-  TR.forEach(function (x) { n[x.status] = (n[x.status] || 0) + 1; });
-  var chip = function (q, label) { return '<button type="button" class="chip' + (TRQ == q ? " on" : "") + '" onclick="TRQ=\'' + q + '\';listTry()">' + label + '</button>'; };
-  $("trbar").innerHTML = '<div class="chips">' + chip("new", "جديدة <b>" + n["new"] + "</b>") + chip("done", "تمّت <b>" + n.done + "</b>") + chip("no", "مرفوضة <b>" + n.no + "</b>") + chip("all", "الكل <b>" + TR.length + "</b>") + '</div>';
-  var l = TR.filter(function (x) { return TRQ == "all" || x.status == TRQ; });
-  ISV.tr = l.map(function (x) { return String(x.id); });
-  $("trbar").insertAdjacentHTML("beforeend", '<div class="ishead">' + isHead("tr") + '</div>');
-  if (!l.length) { $("trlist").innerHTML = '<div class="card"><small class="hint">' + (TR.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب تجربة بعد. يصل من زر «اطلب تجربة مجانية» في التطبيق.") + '</small></div>'; return; }
-  $("trlist").innerHTML = l.map(function (x) {
+function trCard(x) {
     var d = find(x.mac) || {}, place = placeOf({ country: x.country || d.country || "" }), note = x.note || d.note || "";
     var info = ['السيرفر: <b>' + esc(x.sname || plSrvName(x.server) || x.server) + '</b>'];
     if (x.md) info.push("📱 " + esc(niceModel(x.md)));
     if (place) info.push(place);
     var st = x.status == "done" ? '<span class="pill">تمّت ' + esc(ago(x.done)) + '</span>' : (x.status == "no" ? '<span class="pill off">مرفوض</span>' : '<span class="pill wait">جديد · ' + esc(ago(x.created)) + '</span>');
-    return '<div class="card dev' + (IS.ids[x.id] && IS.k == "tr" ? " sel" : "") + '"><div class="head">' + isChk("tr", x.id) + '<div class="names"><div class="mac">' + esc(x.mac) + ' ' + copyBtn(x.mac) + '</div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' + st + '</div>' +
+    return '<div class="card dev' + (IS.ids["t" + x.id] && IS.k == "rq" ? " sel" : "") + '"><div class="head">' + isChk("rq", "t" + x.id) + '<div class="names"><div class="mac">' + esc(x.mac) + ' ' + copyBtn(x.mac) + ' <span class="src app">📱 من التطبيق</span></div><small>' + (note ? esc(note) : "بدون ملاحظة") + '</small></div>' + st + '</div>' +
       (x.key ? '<div class="meta">Device Key: <b class="mono">' + esc(x.key) + '</b> ' + copyBtn(x.key) + '</div>' : "") +
       '<div class="meta">' + info.join(" · ") + '</div>' +
       (x.phone ? '<div class="meta">واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b></div>' : "") +
@@ -2040,8 +2029,39 @@ function listTry() {
       (x.dphone ? '<a class="btn go" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(waUrl(x.dphone, tryFwd(x, note))) + '">↪ حوّل للموزع</a>' : "") +
       '<button class="btn" onclick="tryDev(\'' + x.mac + '\')">الجهاز</button>' +
       (x.status != "new" ? '<button class="btn x" onclick="tryDel(' + x.id + ')">حذف</button>' : '') + '</div></div>';
-  }).join("");
 }
+
+// v51 (the owner, 2026-12-20: «ليش مو مدموج طلبات الموقع وطلبات اللوحة»): the requests of the app and of the site in one list, newest first,
+// each with its mark «📱 من التطبيق» / «🌐 من الموقع» and its own buttons. RQS = which source, TRQ = new / done / all.
+var RQS = "all";
+function rqSt(x, web) {
+  if (!web) return x.status == "new" ? "new" : "done";
+  return x.status == "new" || x.status == "contacted" ? "new" : "done";
+}
+function listReq() {
+  if (!$("trlist")) return;
+  var all = TR.map(function (x) { return { w: 0, x: x, t: Date.parse(x.created) || 0 }; }).concat(WR.map(function (x) { return { w: 1, x: x, t: Number(x.ts) * 1000 || 0 }; }));
+  var bySrc = all.filter(function (r) { return RQS == "all" || (RQS == "web") == !!r.w; });
+  var nNew = bySrc.filter(function (r) { return rqSt(r.x, r.w) == "new"; }).length;
+  var na = TR.filter(function (x) { return x.status == "new"; }).length, nw = WR.filter(function (x) { return x.status == "new"; }).length;
+  var chip = function (v, q, label, f) { return '<button type="button" class="chip' + (v == q ? " on" : "") + '" onclick="' + f + '=\'' + q + '\';isEnd();bulkBar();listReq()">' + label + '</button>'; };
+  var h = '<div class="chips">' + chip(RQS, "all", "الكل" + (na + nw ? " <b>" + (na + nw) + "</b>" : ""), "RQS") + chip(RQS, "app", "📱 من التطبيق" + (na ? " <b>" + na + "</b>" : ""), "RQS") +
+    chip(RQS, "web", "🌐 من الموقع" + (nw ? " <b>" + nw + "</b>" : ""), "RQS") + '</div>' +
+    '<div class="chips">' + chip(TRQ, "new", "جديدة <b>" + nNew + "</b>", "TRQ") + chip(TRQ, "done", "تمّت", "TRQ") + chip(TRQ, "all", "الكل", "TRQ") + '</div>';
+  if (RQS == "web") {
+    h += '<div class="chips">' + chip(WRN, "all", "كل الأنواع", "WRN");
+    [["trial", "تجربة"], ["renew", "تجديد"], ["new", "جديد"], ["problem", "مشكلة"], ["activate", "تفعيل"]].forEach(function (k) { h += chip(WRN, k[0], k[1], "WRN"); });
+    h += '</div>';
+  }
+  var l = bySrc.filter(function (r) { return (TRQ == "all" || rqSt(r.x, r.w) == TRQ) && (!r.w || RQS != "web" || WRN == "all" || r.x.need == WRN); })
+    .sort(function (a, b) { return b.t - a.t; });
+  ISV.rq = l.map(function (r) { return (r.w ? "w" : "t") + r.x.id; });
+  $("trbar").innerHTML = h + '<div class="ishead">' + isHead("rq") + '</div>';
+  $("trlist").innerHTML = l.length ? l.map(function (r) { return r.w ? wrCard(r.x) : trCard(r.x); }).join("") :
+    '<div class="card"><small class="hint">' + (all.length ? "لا يوجد هنا شيء." : "لم يصل أي طلب بعد. تصل من زر «اطلب تجربة مجانية» في التطبيق ومن موقع التجديد.") + '</small></div>';
+}
+function listTry() { listReq(); }
+function listWeb() { listReq(); }
 // the request for his distributor, as a WhatsApp message (the Telegram button of the Worker sends the same)
 function tryFwd(x, note) {
   var l = ["مرحباً " + x.dname + "،", "زبونك طلب تجربة مجانية من التطبيق:", "السيرفر: " + (x.sname || ""), "MAC: " + x.mac];

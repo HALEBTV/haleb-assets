@@ -343,3 +343,6 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 .sbs.typed{border:1px dashed #d9a400;border-radius:12px;padding:6px 8px;margin-bottom:10px;background:#fffbea}
 .kv.ends p .lnk,.sbs.typed .lnk{font-size:18px;padding:0 6px}
 .meta.seen{color:#1a7f37;font-weight:600;margin:6px 4px}
+/* v51: where a request came from */
+.src{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0;display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;margin-inline-start:6px;vertical-align:middle}
+.src.app{background:#fdeeee;color:#c4121c}.src.web{background:#e7effb;color:#1e5fbf}
