@@ -1322,6 +1322,26 @@ function typedBlock(d) {
     '</section><div class="row" style="margin:6px 0 4px">' + (plSrvName(t.ps) ? '<button class="btn go" onclick="typedMove(' + k + ')"' + b + '>⬆ انقلو للوحة</button>' : "") +
     '<button class="btn x" onclick="typedDel(' + k + ')"' + b + '>حذف</button></div></div>';
 }
+// v53 (the owner, 2026-12-21: «في طريقة احذفو من اللوحة»): the package in use that the customer typed in the app (not one of
+// «اشتراكات الزبون») is removed from here: the app (2.1.5 and later) forgets it at its next check (Worker v59)
+function inUseDel(d) {
+  var s = d.sub || {};
+  if (!s.pk || (s.typed && s.typed.pu)) return "";
+  var pk = String(s.pk).trim().toLowerCase();
+  if (d.playlists.some(function (p) { return isSrv(p) && String(plSrvName(p.server) || "").trim().toLowerCase() == pk && (!s.pu || p.user == s.pu); })) return "";
+  var k = "'" + d.mac + "'", v = appVer(d), okv = v && verCmp(v, "2.1.5") >= 0;
+  return '<div class="row" style="margin:6px 4px 10px">' + (okv ? '<button class="btn x" onclick="inUseForget(' + k + ')"' + (d._busy ? " disabled" : "") + '>🗑 حذف من الجهاز</button>' :
+    '<small class="hint">للحذف من هون لازم يكون التطبيق 2.1.5 أو أحدث (عندو ' + esc(v || "قديم") + ')</small>') + '</div>';
+}
+function inUseForget(m) {
+  var d = find(m), s = d && d.sub;
+  if (!s || !s.pk || d._busy) return;
+  if (!confirm("حذف اشتراك " + s.pk + (s.pu ? " (" + s.pu + ")" : "") + " من جهاز الزبون؟\nالتطبيق بينسى اسم المستخدم وكلمة السر بأول فحص (خلال دقيقة تقريباً) وبيرجع لشاشة الباقات.")) return;
+  d._busy = true; rOne();
+  api("/api/admin/typed", "PUT", { mac: m, forget: true }).then(function () {
+    delete s.pk; delete s.pu; delete s.pe; d._busy = false; d._kept = Date.now(); rOne(); say("تم، التطبيق بينساه بأول فحص");
+  }).catch(function (e) { d._busy = false; rOne(); fail(e && e.message === "404" ? new Error("ما لقيت هالباقة بين السيرفرات") : e); });
+}
 function typedForget(d) {
   return api("/api/admin/typed", "PUT", { mac: d.mac, forget: true }).then(function () { if (d.sub) delete d.sub.typed; });
 }
@@ -1762,7 +1782,7 @@ function rOne() {
     (msgOk() ? ac("chat", "رسالة", "msgOpen([" + k + "])") : "") + ac("phone", "واتساب", "waOpen(" + k + ")") + '</div>' + (d._pick ? pickBox(d) : "") +
     '<h2>الزبون</h2><section class="kv frm"><label>الاسم<input type="text" id="onenote" value="' + esc(d.note) + '" placeholder="اسم الزبون" onchange="saveNote(' + k + ',this.value)"></label>' +
     '<label>رقم واتساب<input type="text" inputmode="tel" autocomplete="off" class="mono" dir="ltr" style="text-align:left" id="onephone" value="' + esc(d.phone || "") + '" placeholder="+963..." onchange="savePhone(' + k + ',this.value)"></label></section>' +
-    '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' : "") +
+    '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' + inUseDel(d) : "") +
     typedBlock(d) + subBlock("a", d) + endsBlock(d) + msgNow(d) +
     '<h2>الجهاز</h2><section class="kv">' + line("الحالة", seenOf(d)) + line("MAC", '<span class="mono">' + esc(d.mac) + '</span>', copyBtn(d.mac)) + (d.key ? line("Device Key", '<span class="mono">' + esc(d.key) + '</span>', copyBtn(d.key)) : "") +
     line("النوع", esc((d.sub && d.sub.md ? niceModel(d.sub.md) : "غير معروف") + (d.sub && d.sub.os ? " · أندرويد " + d.sub.os : ""))) + line("نسخة التطبيق", esc(appVer(d) || (d.last_seen ? "قديمة" : "لم يتصل بعد"))) + line("سُجّل", esc(fmt(d.created))) +
