@@ -369,3 +369,4 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 .dsl .dsr{border-bottom:1px solid #e9eef8}.dsl .dsr:last-child{border-bottom:0}.dsl .dsr > .cu{border-bottom:0}
 .dsl .dsr.on{background:#f6f8fd}.dsl .dsx{padding:0 12px 12px}.dsl .dsx .pick{margin-top:0}
 .av.off{background:#eceff5;color:#9aa3b8}
+.btn.web{background:#eef2fb}.btn.web.on{background:#f6e7c4;color:#6b4a00;font-weight:600}

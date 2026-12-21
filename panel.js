@@ -1558,7 +1558,20 @@ function starsOf(n) {
   for (var i = 1; i <= 5; i++) h += '<span class="' + (i <= n ? "on" : "") + '">★</span>';
   return '<span class="fbst" title="' + n + ' من 5">' + h + '</span>';
 }
+// v55 (Worker v61): the ratings shown in «آراء العملاء» on halepsat.org, picked here (at most 12, in this order)
+var SRV = [], SRVOK = false;
+function srvLoad() { api("/api/admin/sitereviews").then(function (r) { SRV = (r && r.ids) || []; SRVOK = true; if (T == TAB_FB && FBLOAD) listFb(); }, function () {}); }
+function fbWeb(id) {
+  if (!SRVOK) { say("لحظة..."); return; }
+  var l = SRV.slice(), i = l.indexOf(id);
+  if (i >= 0) l.splice(i, 1); else { if (l.length >= 12) { say("بيطلع عالموقع 12 تقييم بالأكتر، شيل واحد أول"); return; } l.push(id); }
+  api("/api/admin/sitereviews", "PUT", { ids: l }).then(function (r) {
+    SRV = (r && r.ids) || l; listFb();
+    say(i >= 0 ? "انشال من الموقع" : "صار يطلع بالموقع ✓ (خلال 5 دقائق)");
+  }).catch(fail);
+}
 function rFb() {
+  srvLoad();
   $("view").innerHTML = '<div id="fbbar"></div><div id="fblist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
   api("/api/admin/feedback").then(function (l) {
     FB = Array.isArray(l) ? l : []; FBLOAD = true;
@@ -1592,6 +1605,7 @@ function listFb() {
       (f.text ? '<div class="msgnow fbtext">' + esc(f.text) + '</div>' : "") +
       (f.reply ? '<div class="meta" style="margin-top:6px">↩ رددت عليه: «' + esc(f.reply) + '»</div>' : "") +
       '<div class="acts"><button class="btn go" onclick="fbReply(' + f.id + ')">↩ رد</button>' +
+      (f.stars && f.text ? '<button class="btn' + (SRV.indexOf(f.id) >= 0 ? " web on" : " web") + '" onclick="fbWeb(' + f.id + ')">' + (SRV.indexOf(f.id) >= 0 ? "🌐 عالموقع ✓" : "🌐 اعرضه عالموقع") + '</button>' : "") +
       (f.seen ? "" : '<button class="btn" onclick="fbSeen(' + f.id + ')">✓ تمت القراءة</button>') +
       '<button class="btn x" onclick="fbDel(' + f.id + ')">حذف</button></div></div>';
   }).join("");
