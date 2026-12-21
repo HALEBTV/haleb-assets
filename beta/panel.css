@@ -365,3 +365,7 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 .lgwho.me{background:#d9e3fa;color:#1b3a8a}.lgwho.cu{background:#e2f2e6;color:#14532d}
 .card.dev .head .cum{margin:0 8px 0 0}
 .rmenu button[disabled]{opacity:.45;cursor:default}
+.card.dst .head .cum{margin:0 6px 0 0}
+.dsl .dsr{border-bottom:1px solid #e9eef8}.dsl .dsr:last-child{border-bottom:0}.dsl .dsr > .cu{border-bottom:0}
+.dsl .dsr.on{background:#f6f8fd}.dsl .dsx{padding:0 12px 12px}.dsl .dsx .pick{margin-top:0}
+.av.off{background:#eceff5;color:#9aa3b8}

@@ -2372,6 +2372,7 @@ function rowMenu(ev, m) {
 }
 function rmPlace(btn) {
   var box = $("rmenu");
+  RMY = window.scrollY;
   if (!box || !btn) return;
   var r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
   var left = Math.max(8, Math.min(r.left, vw - w - 8)), top = r.bottom + 4;
@@ -2380,7 +2381,9 @@ function rmPlace(btn) {
 }
 function rmClose() { var b = $("rmenu"); if (b) b.parentNode.removeChild(b); }
 document.addEventListener("click", function (e) { var b = $("rmenu"); if (b && !b.contains(e.target)) rmClose(); }, true);
-window.addEventListener("scroll", function () { rmClose(); }, { passive: true });
+// a real scroll closes the menu; the small move of the page that brings a line into sight does not
+var RMY = 0;
+window.addEventListener("scroll", function () { if ($("rmenu") && Math.abs(window.scrollY - RMY) > 80) rmClose(); }, { passive: true });
 // «تمديد»: the lengths in the same menu
 function rmExt(m) {
   var b = $("rmenu"), d = find(m);
@@ -2455,6 +2458,7 @@ function lgDay(ts) {
 function lgTime(ts) { var t = new Date(ts); return ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2); }
 function lgIn(x) {
   if (LGW == "me" && x.who !== "") return false;
+  if (LGW.indexOf("d:") === 0 && x.who !== LGW.slice(2)) return false;
   if (LGW == "dist" && (x.who === "" || x.who === "c")) return false;
   if (LGK != "all") { var f = LGKF.filter(function (c) { return c[0] == LGK; })[0]; if (f && f[2].indexOf(x.kind) < 0) return false; }
   var q = LGQ.trim().toLowerCase();
@@ -2465,7 +2469,9 @@ function lgIn(x) {
 function listLog() {
   if (!LG || !$("lglist")) return;
   var chip = function (v, cur, t, f) { return '<button type="button" class="chip' + (cur == v ? " on" : "") + '" onclick="' + f + '=\'' + v + '\';LGN=60;listLog()">' + t + '</button>'; };
-  $("lgw").innerHTML = chip("all", LGW, "الكل", "LGW") + chip("me", LGW, "أنا", "LGW") + chip("dist", LGW, "الموزعين", "LGW");
+  var one = LGW.indexOf("d:") === 0 ? dsFind(LGW.slice(2)) : null;
+  $("lgw").innerHTML = chip("all", LGW, "الكل", "LGW") + chip("me", LGW, "أنا", "LGW") + chip("dist", LGW, "الموزعين", "LGW") +
+    (LGW.indexOf("d:") === 0 ? '<button type="button" class="chip on" onclick="LGW=\'all\';LGN=60;listLog()">' + esc(one ? dLabel(one) : "موزع") + ' ✕</button>' : "");
   $("lgk").innerHTML = LGKF.map(function (c) { return chip(c[0], LGK, c[1], "LGK"); }).join("");
   var l = LG.filter(lgIn), day = "", h = "";
   l.slice(0, LGN).forEach(function (x) {
@@ -2539,4 +2545,48 @@ function dvActRows() {
       [name ? esc(name) : "", x.mac ? '<span class="mono">' + esc(x.mac) + '</span>' : "", lgTime(x.ts)].filter(Boolean).join(" · ") + '</small></span></div>';
   });
   return '<section class="lgl">' + h + '</section>' + (DVA.length > DVAN ? '<button class="btn" style="width:100%;margin-top:8px" onclick="DVAN+=30;dvActBox()">عرض المزيد (' + (DVA.length - DVAN) + ')</button>' : "");
+}
+// ---- v54: «⋯» beside every distributor on «الموزعون» (the owner: «يطلع الموزعين وزر جنبو يطلع اجهزتو وشحن رصيد وهيك») ----
+function dsMenu(ev, id) {
+  ev.stopPropagation();
+  var x = dsFind(id);
+  if (!x) return;
+  rmClose();
+  var k = "'" + id + "'";
+  var it = function (i, t, f, c) { return '<button type="button"' + (c ? ' class="' + c + '"' : "") + ' onclick="rmClose();' + f + '"><span>' + i + '</span>' + t + '</button>'; };
+  var box = document.createElement("div");
+  box.id = "rmenu"; box.className = "rmenu";
+  box.innerHTML = '<div class="rmh"><b>' + esc(dLabel(x)) + '</b><small>رصيده ' + pts(x.points) + ' · ' + x.devices + ' جهاز</small></div>' +
+    it("📺", "أجهزته (" + x.devices + ")", "dsGo(" + k + ",'devs')") +
+    it("⭐", "شحن / خصم رصيد", "dsGo(" + k + ",'pts')") +
+    it("📜", "سجل النقاط", "dsLog(" + k + ")") +
+    it("🕘", "سجل نشاطه", "LGW='d:" + id + "';LGK='all';LGQ='';go(TAB_LOG)") +
+    it("💬", "واتساب الموزع", "dsTest(" + k + ")") +
+    it("🔗", "نسخ رابطه (" + esc(x.code) + ")", "copyText(distUrl(dsFind(" + k + ")))") +
+    it("✏️", "تعديل بياناته", "dsGo(" + k + ",'edit')") +
+    it(x.active ? "⏸" : "▶", x.active ? "تعطيل الموزع" : "تفعيل الموزع", "dsOnOff(" + k + ")") +
+    it("🗑", "حذف الموزع", "dsDel(" + k + ")", "x");
+  document.body.appendChild(box);
+  rmPlace(ev.currentTarget || ev.target);
+  bk(function () { return !!$("rmenu"); }, rmClose);
+}
+// opens his card at the part that was asked for, and brings it into sight
+function dsGo(id, what) {
+  if (what == "pts") { if (!DSP[id]) DSP[id] = { amount: "", note: "" }; }
+  else if (!DSO[id]) { DSO[id] = true; DSN[id] = 10; dsLoadLog(id); bk(function () { return DSO[id]; }, function () { DSO[id] = false; dsDraw(); }); }
+  if (what == "edit") DSE[id] = true;
+  dsDraw();
+  var e = $("ds-" + id);
+  if (e && e.scrollIntoView) { try { e.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (er) { e.scrollIntoView(); } }
+  if (what == "pts") { var a = $("dsa-" + id); if (a) setTimeout(function () { a.focus(); }, 300); }
+}
+function dsOnOff(id) {
+  var x = dsFind(id);
+  if (!x || DSBUSY) return;
+  if (!confirm((x.active ? "تعطيل" : "تفعيل") + " الموزع " + x.name + " ؟" + (x.active ? "\nما بيقدر يدخل على لوحته ولا يفعّل أجهزة، وأجهزته بتضل شغالة." : ""))) return;
+  DSBUSY = true;
+  api("/api/admin/distributors", "PUT", dsBody(x, { active: !x.active })).then(function () {
+    DSBUSY = false;
+    return dsReload(true).then(function () { say(x.active ? "تم تعطيل الموزع" : "تم تفعيل الموزع"); });
+  }).catch(function (e) { DSBUSY = false; fail(e); });
 }

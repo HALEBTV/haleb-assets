@@ -162,7 +162,7 @@ function dsDraw() {
   $("dssum").innerHTML = DSL.length ? '<div class="selrow"><span>' + DSL.length + ' موزع</span><span>مجموع النقاط عندهم: <b>' + money(tot) + '</b></span></div>' : "";
   DSL.forEach(function (x) { h += dsCard(x); });
   // the list could not be read (a Worker without the distributors, or one whose database has not been migrated yet)
-  $("dsl").innerHTML = meCard() + (h || '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>');
+  $("dsl").innerHTML = meCard() + (h ? '<section class="list dsl">' + h + '</section>' : "") + (h ? "" : '<div class="card">' + (DSOK ? "لا يوجد موزعون بعد. اضغط «+ موزع جديد»." : "تعذّر تحميل الموزعين. اضغط ↻ للمحاولة، فإن استمر فالخادم لم يُحدَّث لهذه الميزة بعد.") + '</div>');
 }
 // «أجهزتي»: the first card of the list is the seller himself, like a distributor: his devices are the ones that no distributor owns and that he
 // activated for more than two months (isMine, in panel.js; they are all in D), the newest first, drawn like the devices of a distributor (the card
@@ -189,7 +189,8 @@ function meChips() {
 }
 function meRows() {
   var list = meList(), n = Math.min(list.length, DSN[ME] || 10), h = "", i;
-  for (i = 0; i < n; i++) h += cardD(list[i]);
+  for (i = 0; i < n; i++) h += typeof rowD == "function" ? rowD(list[i]) : cardD(list[i]);
+  if (h && typeof rowD == "function") h = '<section class="list">' + h + '</section>';
   return (list.length ? '<div class="selrow"><span></span>' + selGroupBtn('me', list.length) + '</div>' : "") + (h || '<div class="meta">' + (MEQ.trim() || MEF != "all" ? "لا يوجد جهاز هنا." : "لا توجد أجهزة فعّلتها لأكثر من شهرين بعد.") + '</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + ME + '\']=' + (n + 20) + ';meFind()">عرض المزيد (' + (list.length - n) + ')</button>' : "");
 }
@@ -221,14 +222,13 @@ function dsWithSubs(id) {
 function dsCard(x) {
   var k = "'" + x.id + "'";
   var open = DSO[x.id], pf = DSP[x.id];
-  return '<div class="card dst" id="ds-' + x.id + '"><div class="head">' +
-    '<div class="logo">' + esc((x.name || "?").charAt(0)) + '</div>' +
-    '<div class="tap" role="button" tabindex="0" aria-expanded="' + (open ? "true" : "false") + '" onclick="dsOpen(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();dsOpen(' + k + ')}">' +
-    '<div class="names"><b>' + esc(dLabel(x)) + '</b><small>واتساب <span class="mono">+' + esc(x.phone) + '</span></small></div>' +
-    '<span class="pill' + (x.active ? "" : " off") + '">' + (x.active ? "فعّال" : "معطّل") + '</span><i class="chev" aria-hidden="true">' + (open ? "⌃" : "⌄") + '</i></div></div>' +
-    '<div class="meta"><b class="bal2">' + money(x.points) + '</b> ' + (x.points >= 3 && x.points <= 10 ? "نقاط" : "نقطة") + ' · ' + x.devices + ' جهاز (فعّال ' + x.live + ')</div>' +
-    '<div class="acts"><button class="btn go" onclick="dsPts(' + k + ')">' + (pf ? "إخفاء ⌃" : "شحن / خصم نقاط") + '</button></div>' +
-    (pf ? dsPtsForm(x) : "") + (open ? dsDetails(x) : "") + '</div>';
+  // v54 (the owner: «نفس البطاقات تبع الأجهزة»): one line like a customer: a touch opens his part, «⋯» has the commands
+  return '<div class="dsr' + (open || pf ? " on" : "") + '" id="ds-' + x.id + '"><div class="cu">' +
+    '<button type="button" class="cub" aria-expanded="' + (open ? "true" : "false") + '" onclick="dsOpen(' + k + ')"><i class="av' + (x.active ? "" : " off") + '">' + esc(Array.from(x.name || "?")[0]) + '</i>' +
+    '<span class="cun"><b>' + esc(dLabel(x)) + '</b><small>' + x.devices + ' جهاز · فعّال ' + x.live + (x.active ? "" : ' · <em>معطّل</em>') + (x.last_login ? " · دخل " + esc(ago(x.last_login)) : "") + '</small></span>' +
+    '<span class="ep ' + (x.points > 0 ? "g" : "r") + '">' + money(x.points) + ' ' + (x.points >= 3 && x.points <= 10 ? "نقاط" : "نقطة") + '</span></button>' +
+    (typeof dsMenu == "function" ? '<button type="button" class="cum" title="أوامر" onclick="dsMenu(event,' + k + ')">⋯</button>' : "") + '</div>' +
+    (pf || open ? '<div class="dsx">' + (pf ? dsPtsForm(x) : "") + (open ? dsDetails(x) : "") + '</div>' : "") + '</div>';
 }
 
 // ---- a new distributor ----
@@ -395,8 +395,10 @@ function dsDevs(x) {
   var n = Math.min(list.length, DSN[x.id] || 10), h = "";
   for (i = 0; i < n; i++) {
     var lg = last[list[i].mac];
-    h += cardD(list[i], lg ? 'فعّلها الموزع: <b>' + mLabel(lg.months) + '</b> · ' + ago(lg.ts) + (cnt[list[i].mac] > 1 ? ' · ' + cnt[list[i].mac] + ' مرات' : '') : "");
+    // v54 (the owner: «نفس البطاقات تبع الأجهزة»): the same lines as the customers, with «⋯»
+    h += typeof rowD == "function" ? rowD(list[i]) : cardD(list[i]);
   }
+  if (h && typeof rowD == "function") h = '<section class="list">' + h + '</section>';
   return '<div class="dsdevs"><div class="selrow"><b>أجهزة الموزع (' + list.length + ')</b>' + selGroupBtn(x.id, list.length) + '</div>' +
     (list.length > 1 ? sortSel("dss-" + x.id, how, "DSS[\'" + x.id + "\']=this.value;dsDraw()", SORTS_DS.concat(SORTS_DV)) : "") + (h || '<div class="meta">لا أجهزة له بعد.</div>') +
     (list.length > n ? '<button class="btn more" onclick="DSN[\'' + x.id + '\']=' + (n + 20) + ';dsDraw()">عرض المزيد (' + (list.length - n) + ')</button>' : "") + '</div>';
