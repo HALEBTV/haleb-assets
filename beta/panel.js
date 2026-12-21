@@ -2397,21 +2397,22 @@ function rmWa(m) {
   waOpen(m);
 }
 // «⚡ اشتراك سريع»: the form of a new subscription (with its message, v48) in a window over the list; saved, it closes by itself
-var QSUB = "";
-function qsOpen(m) {
-  var d = find(m);
+var QSUB = "", QSW = "a";
+function qsOpen(m, w) {
+  w = w || "a";
+  var d = subDev(w, m);
   if (!d || d._busy) return;
   if (d.playlists.length >= MAXPL) { say("وصل هالجهاز للحد الأقصى من الاشتراكات"); return; }
   SUBF[m] = { id: "", type: plServers().length ? "server" : "m3u", name: "", server: "", user: "", pass: "", url: "" };
   modal('<div id="qsb"></div>');
-  QSUB = m;
+  QSUB = m; QSW = w;
   $("modal").classList.add("sheet");
   qsDraw();
 }
 function qsDraw() {
-  var d = find(QSUB), b = $("qsb");
+  var d = subDev(QSW, QSUB), b = $("qsb");
   if (!d || !b) return;
-  b.innerHTML = '<div class="grab"></div><h3 style="margin:0">⚡ اشتراك سريع' + (d.note ? " · " + esc(d.note) : "") + '</h3><div class="meta mono" style="margin:2px 0 8px">' + esc(d.mac) + '</div>' + subForm("a", d);
+  b.innerHTML = '<div class="grab"></div><h3 style="margin:0">⚡ اشتراك سريع' + (d.note ? " · " + esc(d.note) : "") + '</h3><div class="meta mono" style="margin:2px 0 8px">' + esc(d.mac) + '</div>' + subForm(QSW, d);
 }
 // «سجل النشاط» (Worker v60): who did what, to which device, and when
 var LG = null, LGW = "all", LGK = "all", LGQ = "", LGN = 60, LGEND = false;
@@ -2438,8 +2439,8 @@ function lgText(x) {
   if (x.kind == "cut") return "قصّر التفعيل " + n + " يوم" + (x.until ? " · صار " + fmt(x.until).split(" ")[0] : "");
   if (x.kind == "sub") return "أضاف اشتراك " + x.text;
   if (x.kind == "unsub") return "حذف اشتراك " + x.text;
-  if (x.kind == "move") return "نقل الجهاز: " + x.text;
-  if (x.kind == "join") return "انضم للموزع " + x.text;
+  if (x.kind == "move") return x.text ? "نقل الجهاز: " + x.text : "انتقل الجهاز لعندك";
+  if (x.kind == "join") return x.text ? "انضم للموزع " + x.text : "انضم لعندك برمزك";
   if (x.kind == "msg") return n > 1 ? "بعت رسالة لـ " + n + " جهاز: «" + x.text + "»" : "بعت رسالة: «" + x.text + "»";
   if (x.kind == "msgdel") return "مسح الرسالة" + (n > 1 ? " من " + n + " جهاز" : "");
   if (x.kind == "points") return (n > 0 ? "أعطى " + n : "سحب " + -n) + " نقطة لـ " + x.text;
@@ -2486,4 +2487,56 @@ function lgOlder(b) {
   api("/api/admin/log?before=" + LG[LG.length - 1].id).then(function (l) {
     l = Array.isArray(l) ? l : []; LGEND = l.length < 400; LG = LG.concat(l); LGN += 60; listLog();
   }).catch(function (e) { b.disabled = false; fail(e); });
+}
+// ---- v54 for the distributors (the owner: «والموزعين اعملها كمان نفس الشي»): «⋯» on every card, the quick subscription, their own log ----
+function dvMenu(ev, m) {
+  ev.stopPropagation();
+  var d = dvFind(m);
+  if (!d) return;
+  rmClose();
+  var k = "'" + m + "'", st = d._st;
+  var it = function (i, t, f) { return '<button type="button" onclick="rmClose();' + f + '"><span>' + i + '</span>' + t + '</button>'; };
+  var box = document.createElement("div");
+  box.id = "rmenu"; box.className = "rmenu";
+  box.innerHTML = '<div class="rmh"><b>' + esc(d.note || "بدون اسم") + '</b><small class="mono">' + esc(m) + '</small></div>' +
+    (st != "stopped" ? '<button type="button" onclick="dvmExt(' + k + ')"><span>⏩</span>' + (st == "active" ? "تمديد" : "تفعيل") + '</button>' : "") +
+    it("⚡", "اشتراك سريع", "qsOpen(" + k + ",'d')") + it("⧉", "نسخ الماك", "copyText(" + k + ")") +
+    it("📋", d._open ? "إخفاء التفاصيل" : "التفاصيل", "dvOpen(" + k + ")") + it("🔑", "تصفير رمز الباقات", "dvPin(" + k + ")");
+  document.body.appendChild(box);
+  rmPlace(ev.currentTarget || ev.target);
+  bk(function () { return !!$("rmenu"); }, rmClose);
+}
+// the lengths with their points, in the same menu (dvActivate asks before it pays)
+function dvmExt(m) {
+  var b = $("rmenu"), d = dvFind(m);
+  if (!b || !d) return;
+  var k = "'" + m + "'";
+  if (!d._ref) d._ref = randRef();
+  b.innerHTML = '<div class="rmh"><b>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</b><small>رصيدك ' + pts(DVM.points) + '</small></div>' +
+    DVPLANS.map(function (p) {
+      return '<button type="button"' + (p.points > DVM.points ? " disabled" : "") + ' onclick="rmClose();dvActivate(' + k + ',' + p.months + ')"><span>⏩</span>' + dvPlanLabel(p) + ' · ' + pts(p.points) + '</button>';
+    }).join("") + '<button type="button" onclick="rmClose()"><span>✕</span>إلغاء</button>';
+}
+var DVA = null, DVAON = false, DVAN = 30;
+function dvActBox() {
+  var e = $("dvact");
+  if (!e) return;
+  e.innerHTML = '<div class="row" style="justify-content:space-between"><b>سجل النشاط</b><button class="btn sm" onclick="DVAON=!DVAON;DVAN=30;dvActBox();if(DVAON)dvActLoad()">' + (DVAON ? "إخفاء ⌃" : "عرض ⌄") + '</button></div>' +
+    (DVAON ? '<div id="dvalist">' + (DVA ? dvActRows() : '<small class="hint">جارٍ التحميل...</small>') + '</div>' : "");
+}
+function dvActLoad() {
+  api("/api/dist/log").then(function (l) { DVA = Array.isArray(l) ? l : []; dvActBox(); }).catch(function (e) {
+    var x = $("dvalist"); if (x) x.innerHTML = '<small class="hint">' + (e && e.message === "404" ? "يعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small>';
+  });
+}
+function dvActRows() {
+  if (!DVA.length) return '<small class="hint">ما في شي بعد. من الآن يُكتب هنا كل تغيير على أجهزتك: مين عملو ووقتيش.</small>';
+  var day = "", h = "", wl = { me: "أنت", admin: "الإدارة", c: "الزبون", other: "موزع آخر" };
+  DVA.slice(0, DVAN).forEach(function (x) {
+    var dy = lgDay(x.ts), k = LGKINDS[x.kind] || ["•", "#eef1f8", x.kind], d = x.mac ? dvFind(x.mac) : null, name = d ? d.note : x.note;
+    if (dy != day) { day = dy; h += '<div class="lgday">' + esc(dy) + '</div>'; }
+    h += '<div class="lgr"><i style="background:' + k[1] + '">' + k[0] + '</i><span><b>' + esc(lgText(x)) + '</b> <span class="lgwho' + (x.who == "me" ? " me" : x.who == "c" ? " cu" : "") + '">' + (wl[x.who] || "") + '</span><small>' +
+      [name ? esc(name) : "", x.mac ? '<span class="mono">' + esc(x.mac) + '</span>' : "", lgTime(x.ts)].filter(Boolean).join(" · ") + '</small></span></div>';
+  });
+  return '<section class="lgl">' + h + '</section>' + (DVA.length > DVAN ? '<button class="btn" style="width:100%;margin-top:8px" onclick="DVAN+=30;dvActBox()">عرض المزيد (' + (DVA.length - DVAN) + ')</button>' : "");
 }

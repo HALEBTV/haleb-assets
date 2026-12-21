@@ -363,3 +363,5 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 .lgr span{flex:1;min-width:0;font-size:14px;line-height:1.55}.lgr small{display:block;color:#5b6a8f;font-size:12px}
 .lgwho{display:inline-block;white-space:nowrap;font-size:11px;padding:1px 8px;border-radius:10px;background:#f6e7c4;color:#6b4a00}
 .lgwho.me{background:#d9e3fa;color:#1b3a8a}.lgwho.cu{background:#e2f2e6;color:#14532d}
+.card.dev .head .cum{margin:0 8px 0 0}
+.rmenu button[disabled]{opacity:.45;cursor:default}

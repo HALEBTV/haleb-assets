@@ -100,7 +100,7 @@ function closeModal() {
   var m = $("modal");
   if (m) m.parentNode.removeChild(m);
   // v54: the quick subscription window closed without saving: its form goes with it
-  if (typeof QSUB != "undefined" && QSUB && !(m && m.getAttribute("data-keep"))) { var q = QSUB; QSUB = ""; if (SUBF[q] && !(find(q) || {})._busy) delete SUBF[q]; }
+  if (typeof QSUB != "undefined" && QSUB && !(m && m.getAttribute("data-keep"))) { var q = QSUB; QSUB = ""; if (SUBF[q] && !(subDev(QSW, q) || {})._busy) delete SUBF[q]; }
 }
 
 // =====================================================================================================
@@ -589,7 +589,7 @@ function subNewId(d) {
 
 // where the lists are drawn again after a change
 function subRedraw(w, m) {
-  if (typeof QSUB != "undefined" && QSUB === m && w == "a") { if (SUBF[m]) qsDraw(); else { QSUB = ""; closeModal(); } }
+  if (typeof QSUB != "undefined" && QSUB === m && w == QSW) { if (SUBF[m]) qsDraw(); else { QSUB = ""; closeModal(); } }
   if (w == "d") dvList();
   else viewRedraw();
 }
@@ -894,11 +894,12 @@ function dvDraw() {
       '<div id="dvadd">' + (DVADD ? dvAddForm() : "") + '</div>' +
       sortSel("dvs", DVS, "DVS=this.value;DVSHOW=50;dvList()", SORTS_DV) +
       '<div class="chips" id="dvchips"></div><div id="dvinfo"></div><div id="dvlist"></div><div id="dvmore"></div>' +
-      '<div class="card" id="dvlog"></div>';
+      '<div class="card" id="dvlog"></div><div class="card" id="dvact"></div>';
   }
   dvHead();
   dvList();
   dvLogBox();
+  if (typeof dvActBox == "function") dvActBox();
 }
 function dvHead() {
   var me = DVM;
@@ -1018,7 +1019,8 @@ function dvCard(d) {
     '<button class="btn" onclick="dvOpen(' + k + ')">' + (d._open ? "إخفاء ⌃" : "تفاصيل ⌄") + '</button>';
   return '<div class="card dev' + (DVSEL[m] ? " sel" : "") + '" id="dv-' + kid(m) + '"><div class="head">' +
     (DVSELON && s != "stopped" ? '<label class="chk"><input type="checkbox"' + (DVSEL[m] ? " checked" : "") + ' onchange="dvSel(' + k + ',this.checked)"></label>' : "") +
-    '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) + '</div>' +
+    '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d) +
+    (DVSELON ? "" : '<button type="button" class="cum" title="أوامر" onclick="dvMenu(event,' + k + ')">⋯</button>') + '</div>' +
     '<div class="meta">' + metaOf(d) + '</div>' +
     (s == "stopped" ? '<div class="meta warn">موقوف من الإدارة: لا يمكن تفعيله، تواصل معها</div>' : "") +
     '<div class="acts">' + acts + '</div>' +
