@@ -1,5 +1,5 @@
 // the API: on the same address when the panel is opened from its own address, else the Worker's
-var API = location.hostname == "panel.halepsat.org" ? "" : "https://haleb-panel.bdwa046.workers.dev";
+var API = location.hostname == "panel.halepsat.org" || /-haleb-panel\./.test(location.hostname) ? "" : "https://haleb-panel.bdwa046.workers.dev";
 var PW = localStorage.getItem("pw") || "";
 // who is signed in: the seller ("admin", with the password of the panel) or a distributor ("dist", with his own key).
 // The distributors' part of the page is in dist.js, which is loaded before this file.
@@ -10,7 +10,7 @@ var LR = ROLE;
 var S = [], D = [], C = {}, MSG = "", Q = "", DQ = "", T = 15;
 // The menu has five entries (v41): the home page, the customers, the requests, the distributors, and «المزيد», which leads to the pages
 // that are not needed every day (SETP). The numbers of the pages are the ones that they always had (dist.js and site.js refer to them).
-var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16, TAB_MOV = 17, TAB_GONE = 18;
+var TAB_DEV = 1, TAB_NEW = 2, TAB_DIST = 3, TAB_SITE = 4, TAB_SET = 5, TAB_EXP = 6, TAB_SRV = 7, TAB_MSG = 8, TAB_UPD = 9, TAB_GEN = 10, TAB_FB = 11, TAB_TRY = 12, TAB_FLT = 13, TAB_WEB = 14, TAB_HOME = 15, TAB_ONE = 16, TAB_MOV = 17, TAB_GONE = 18, TAB_LOG = 19;
 var NAV = [
   [TAB_HOME, "الرئيسية", "home"],
   [TAB_DEV, "الزبائن", "users"],
@@ -24,6 +24,7 @@ var SETP = [
   [TAB_EXP, "الأجهزة المنتهية", "من انتهى مؤخراً", "clock"],
   [TAB_GONE, "أخدوا تجربة واختفوا", "ما فتحوا التطبيق من مدة", "eyeoff"],
   [TAB_MOV, "الأجهزة المنقولة", "من مين لمين ومتى", "swap"],
+  [TAB_LOG, "سجل النشاط", "مين عمل شو ووقتيش", "log"],
   [TAB_MSG, "رسالة لكل المستخدمين", "تظهر مرة لكل زبون", "chat"],
   [TAB_FB, "تقييم العملاء", "التقييم والملاحظات", "star"],
   [TAB_SITE, "الموقع", "صفحة تحميل التطبيقات للزبائن وأرقامها", "globe"],
@@ -40,6 +41,7 @@ var IC = {
   eyeoff: '<path d="M4 4l16 16M9.5 5.6A10 10 0 0 1 12 5.300c5 0 8.300 3.700 9.500 6.700a13 13 0 0 1-2.700 3.900M6.200 7.700A13 13 0 0 0 2.500 12c1.200 3 4.500 6.700 9.500 6.700a10 10 0 0 0 4.300-1"/>',
   swap: '<path d="M4 8.5h14M14.5 5 18 8.5 14.5 12M20 15.5H6M9.500 12 6 15.500 9.500 19"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  log: '<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/>',
   tv: '<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
   list: '<path d="M8.5 6H20M8.5 12H20M8.5 18H20"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.6 5.2"/>',
@@ -219,7 +221,7 @@ function backBtn() { return setp(T) ? '<button type="button" class="back" onclic
 function draw() {
   if (T == TAB_WEB) { T = TAB_TRY; RQS = "web"; }
   if (T == TAB_HOME) rHome(); else if (T == TAB_ONE) rOne(); else if (isDevPage()) rD(); else if (T == TAB_DIST) rDist(); else if (T == TAB_SITE) rSite();
-  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_MOV) rMov(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
+  else if (T == TAB_SRV) rSrv(); else if (T == TAB_MSG) rMsg(); else if (T == TAB_FB) rFb(); else if (T == TAB_MOV) rMov(); else if (T == TAB_LOG) rLog(); else if (T == TAB_TRY) rTry(); else if (T == TAB_WEB) rWeb(); else if (T == TAB_FLT) rFlt(); else if (T == TAB_UPD) rUpd(); else if (T == TAB_GEN) rSet(); else rHub();
   if (isReq(T)) $("view").insertAdjacentHTML("afterbegin", '<div class="rseg" id="rseg">' + segHtml() + '</div>');
   if (setp(T) && !$("view").querySelector(".back")) $("view").insertAdjacentHTML("afterbegin", backBtn());
 }
@@ -1757,7 +1759,7 @@ function rowD(d) {
   if (s[0]) s[0] = esc(s[0]); else s[0] = d.note ? "" : (d.sub && d.sub.md ? esc(niceModel(d.sub.md)) : "بدون اسم");
   return '<div class="cu' + (SEL[d.mac] ? " sel" : "") + '" id="dv-' + kid(d.mac) + '">' +
     (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[d.mac] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
-    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s.filter(Boolean).join(" · ") + (nf ? ' · <em>⚠ ' + nf + '</em>' : "") + '</small></span>' + endPill(d) + '</button></div>';
+    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s.filter(Boolean).join(" · ") + (nf ? ' · <em>⚠ ' + nf + '</em>' : "") + '</small></span>' + endPill(d) + '</button>' + (SELMODE ? "" : '<button type="button" class="cum" title="أوامر" onclick="rowMenu(event,' + k + ')">⋯</button>') + '</div>';
 }
 // ---- the page of one customer ----
 var ONE = "";
@@ -2340,4 +2342,251 @@ function tgTest() {
 function tgOff() {
   if (!confirm("إيقاف إشعارات تلغرام؟")) return;
   api("/api/admin/telegram", "PUT", { token: "" }).then(function () { TGEDIT = false; tgLoad(); say("توقفت الإشعارات"); }).catch(fail);
+}
+
+// ---- v54 (ideas from the Hot Player panel, the owner 2026-12-21): «⋯» on every line, the quick subscription, the activity log ----
+// «⋯»: every command of a customer in one small menu beside his line, without opening his page
+var RMM = "";
+function rowMenu(ev, m) {
+  ev.stopPropagation();
+  var d = find(m);
+  if (!d) return;
+  rmClose();
+  RMM = m;
+  var k = "'" + m + "'", st = d._st;
+  var it = function (i, t, f, c) { return '<button type="button"' + (c ? ' class="' + c + '"' : "") + ' onclick="rmClose();' + f + '"><span>' + i + '</span>' + t + '</button>'; };
+  var h = '<div class="rmh"><b>' + esc(d.note || "بدون اسم") + '</b><small class="mono">' + esc(m) + '</small></div>' +
+    (st == "stopped" ? it("▶", "تشغيل الجهاز", "startD(" + k + ")") : '<button type="button" onclick="rmExt(' + k + ')"><span>⏩</span>' + (st == "active" ? "تمديد التطبيق" : "تفعيل التطبيق") + '</button>') +
+    it("⚡", "اشتراك سريع", "qsOpen(" + k + ")") +
+    (msgOk() ? it("✉", "رسالة", "msgOpen([" + k + "])") : "") +
+    it("💬", "واتساب الزبون", "rmWa(" + k + ")") +
+    (DSOK ? it("⇄", "نقل لموزع", "moveOpen([" + k + "])") : "") +
+    it("⧉", "نسخ الماك", "copyText(" + k + ")") +
+    it("👁", "فتح صفحة الزبون", "openOne(" + k + ")") +
+    it("🗑", "حذف", "delD(" + k + ")", "x");
+  var box = document.createElement("div");
+  box.id = "rmenu"; box.className = "rmenu"; box.innerHTML = h;
+  document.body.appendChild(box);
+  rmPlace(ev.currentTarget || ev.target);
+  bk(function () { return !!$("rmenu"); }, rmClose);
+}
+function rmPlace(btn) {
+  var box = $("rmenu");
+  RMY = window.scrollY;
+  if (!box || !btn) return;
+  var r = btn.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  var left = Math.max(8, Math.min(r.left, vw - w - 8)), top = r.bottom + 4;
+  if (top + h > vh - 8) top = Math.max(8, r.top - h - 4);
+  box.style.left = left + "px"; box.style.top = top + "px";
+}
+function rmClose() { var b = $("rmenu"); if (b) b.parentNode.removeChild(b); }
+document.addEventListener("click", function (e) { var b = $("rmenu"); if (b && !b.contains(e.target)) rmClose(); }, true);
+// a real scroll closes the menu; the small move of the page that brings a line into sight does not
+var RMY = 0;
+window.addEventListener("scroll", function () { if ($("rmenu") && Math.abs(window.scrollY - RMY) > 80) rmClose(); }, { passive: true });
+// «تمديد»: the lengths in the same menu
+function rmExt(m) {
+  var b = $("rmenu"), d = find(m);
+  if (!b || !d) return;
+  var k = "'" + m + "'";
+  b.innerHTML = '<div class="rmh"><b>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</b><small>' + esc(d.note || m) + '</small></div>' +
+    LENGTHS.map(function (x) { return '<button type="button" onclick="rmClose();addDays(' + k + ',' + x[0] + ')"><span>⏩</span>' + x[1] + '</button>'; }).join("") +
+    '<button type="button" onclick="rmClose()"><span>✕</span>إلغاء</button>';
+}
+function rmWa(m) {
+  var d = find(m);
+  if (!d) return;
+  if (!d.phone || !waPhone(d)) { say(d.phone ? "أضف رمز البلد لرقم الزبون من صفحته" : "ما في رقم واتساب لهالزبون، ضيفه من صفحته"); openOne(m); return; }
+  waOpen(m);
+}
+// «⚡ اشتراك سريع»: the form of a new subscription (with its message, v48) in a window over the list; saved, it closes by itself
+var QSUB = "", QSW = "a";
+function qsOpen(m, w) {
+  w = w || "a";
+  var d = subDev(w, m);
+  if (!d || d._busy) return;
+  if (d.playlists.length >= MAXPL) { say("وصل هالجهاز للحد الأقصى من الاشتراكات"); return; }
+  SUBF[m] = { id: "", type: plServers().length ? "server" : "m3u", name: "", server: "", user: "", pass: "", url: "" };
+  modal('<div id="qsb"></div>');
+  QSUB = m; QSW = w;
+  $("modal").classList.add("sheet");
+  qsDraw();
+}
+function qsDraw() {
+  var d = subDev(QSW, QSUB), b = $("qsb");
+  if (!d || !b) return;
+  b.innerHTML = '<div class="grab"></div><h3 style="margin:0">⚡ اشتراك سريع' + (d.note ? " · " + esc(d.note) : "") + '</h3><div class="meta mono" style="margin:2px 0 8px">' + esc(d.mac) + '</div>' + subForm(QSW, d);
+}
+// «سجل النشاط» (Worker v60): who did what, to which device, and when
+var LG = null, LGW = "all", LGK = "all", LGQ = "", LGN = 60, LGEND = false;
+var LGKINDS = {
+  add: ["➕", "#fde3e3", "جهاز جديد"], ext: ["⏩", "#d9f2e0", "تمديد"], cut: ["⏪", "#fff2d6", "تقصير التفعيل"], stop: ["⏸", "#fde3e3", "إيقاف الجهاز"], start: ["▶", "#d9f2e0", "تشغيل الجهاز"],
+  sub: ["➕", "#e1ebff", "اشتراك"], unsub: ["🗑", "#fde3e3", "حذف اشتراك"], move: ["⇄", "#e4ecfa", "نقل"], join: ["🔗", "#e4ecfa", "انضم لموزع"], del: ["🗑", "#fde3e3", "حذف جهاز"],
+  msg: ["✉", "#fff2d6", "رسالة"], msgdel: ["✉", "#eef1f8", "مسح رسالة"], pin: ["🔑", "#eef1f8", "تصفير رمز الباقات"], points: ["⭐", "#fff2d6", "نقاط"],
+  dist_new: ["👤", "#e4ecfa", "موزع جديد"], dist_edit: ["👤", "#eef1f8", "تعديل موزع"], dist_del: ["👤", "#fde3e3", "حذف موزع"]
+};
+var LGKF = [["all", "الكل"], ["ext", "تمديد", ["ext", "cut", "start"]], ["sub", "اشتراكات", ["sub", "unsub"]], ["move", "نقل", ["move", "join"]], ["msg", "رسائل", ["msg", "msgdel"]], ["del", "حذف", ["del", "unsub", "stop", "dist_del"]]];
+function rLog() {
+  LGN = 60;
+  $("view").innerHTML = '<div class="srch"><input type="text" id="lgq" value="' + esc(LGQ) + '" placeholder="ابحث: اسم، ماك، موزع..." oninput="LGQ=this.value;LGN=60;listLog()"></div>' +
+    '<div class="chips" id="lgw"></div><div class="chips" id="lgk"></div><div id="lglist"><div class="card"><small class="hint">جارٍ التحميل...</small></div></div>';
+  if (LG) listLog();
+  api("/api/admin/log").then(function (l) { LG = Array.isArray(l) ? l : []; LGEND = LG.length < 400; if (T == TAB_LOG) listLog(); }).catch(function (e) {
+    if (T == TAB_LOG) $("lglist").innerHTML = '<div class="card"><small class="hint">' + (e && e.message === "404" ? "هذه الصفحة تعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small></div>';
+  });
+}
+function lgWho(x) { return x.who === "" ? "أنا" : x.who === "c" ? "الزبون" : (dsFind(x.who) ? dLabel(dsFind(x.who)) : x.wname || "موزع محذوف"); }
+function lgText(x) {
+  var n = x.n, d = x.mac ? find(x.mac) : null, who = d ? d.note || "" : x.note;
+  if (x.kind == "ext") return "مدّد التطبيق " + (n >= 360 ? "سنة" : n >= 28 && n % 30 < 4 ? Math.round(n / 30) + " شهر" : n + " يوم") + (x.until ? " · لـ " + fmt(x.until).split(" ")[0] : "");
+  if (x.kind == "cut") return "قصّر التفعيل " + n + " يوم" + (x.until ? " · صار " + fmt(x.until).split(" ")[0] : "");
+  if (x.kind == "sub") return "أضاف اشتراك " + x.text;
+  if (x.kind == "unsub") return "حذف اشتراك " + x.text;
+  if (x.kind == "move") return x.text ? "نقل الجهاز: " + x.text : "انتقل الجهاز لعندك";
+  if (x.kind == "join") return x.text ? "انضم للموزع " + x.text : "انضم لعندك برمزك";
+  if (x.kind == "msg") return n > 1 ? "بعت رسالة لـ " + n + " جهاز: «" + x.text + "»" : "بعت رسالة: «" + x.text + "»";
+  if (x.kind == "msgdel") return "مسح الرسالة" + (n > 1 ? " من " + n + " جهاز" : "");
+  if (x.kind == "points") return (n > 0 ? "أعطى " + n : "سحب " + -n) + " نقطة لـ " + x.text;
+  if (x.kind == "dist_new" || x.kind == "dist_edit" || x.kind == "dist_del") return (LGKINDS[x.kind] || ["", "", ""])[2] + ": " + x.text;
+  return (LGKINDS[x.kind] || ["", "", x.kind])[2];
+}
+function lgDay(ts) {
+  var t = new Date(ts), a = new Date(); a.setHours(0, 0, 0, 0);
+  var d = Math.floor((a - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / DAY);
+  return d <= 0 ? "اليوم" : d == 1 ? "مبارح" : fmt(ts).split(" ")[0];
+}
+function lgTime(ts) { var t = new Date(ts); return ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2); }
+function lgIn(x) {
+  if (LGW == "me" && x.who !== "") return false;
+  if (LGW.indexOf("d:") === 0 && x.who !== LGW.slice(2)) return false;
+  if (LGW == "dist" && (x.who === "" || x.who === "c")) return false;
+  if (LGK != "all") { var f = LGKF.filter(function (c) { return c[0] == LGK; })[0]; if (f && f[2].indexOf(x.kind) < 0) return false; }
+  var q = LGQ.trim().toLowerCase();
+  if (!q) return true;
+  var d = x.mac ? find(x.mac) : null;
+  return [x.mac, x.note, d ? d.note : "", lgWho(x), lgText(x)].join(" ").toLowerCase().indexOf(q) >= 0;
+}
+function listLog() {
+  if (!LG || !$("lglist")) return;
+  var chip = function (v, cur, t, f) { return '<button type="button" class="chip' + (cur == v ? " on" : "") + '" onclick="' + f + '=\'' + v + '\';LGN=60;listLog()">' + t + '</button>'; };
+  var one = LGW.indexOf("d:") === 0 ? dsFind(LGW.slice(2)) : null;
+  $("lgw").innerHTML = chip("all", LGW, "الكل", "LGW") + chip("me", LGW, "أنا", "LGW") + chip("dist", LGW, "الموزعين", "LGW") +
+    (LGW.indexOf("d:") === 0 ? '<button type="button" class="chip on" onclick="LGW=\'all\';LGN=60;listLog()">' + esc(one ? dLabel(one) : "موزع") + ' ✕</button>' : "");
+  $("lgk").innerHTML = LGKF.map(function (c) { return chip(c[0], LGK, c[1], "LGK"); }).join("");
+  var l = LG.filter(lgIn), day = "", h = "";
+  l.slice(0, LGN).forEach(function (x) {
+    var dy = lgDay(x.ts), k = LGKINDS[x.kind] || ["•", "#eef1f8", x.kind], d = x.mac ? find(x.mac) : null, name = d ? d.note : x.note;
+    if (dy != day) { day = dy; h += '<div class="lgday">' + esc(dy) + '</div>'; }
+    var who = '<span class="lgwho' + (x.who === "" ? " me" : x.who === "c" ? " cu" : "") + '">' + esc(lgWho(x)) + '</span>';
+    var sub = [name ? esc(name) : "", x.mac ? '<span class="mono">' + esc(x.mac) + '</span>' : "", lgTime(x.ts)].filter(Boolean).join(" · ");
+    var row = '<i style="background:' + k[1] + '">' + k[0] + '</i><span><b>' + esc(lgText(x)) + '</b> ' + who + '<small>' + sub + '</small></span>';
+    h += d ? '<button type="button" class="lgr" onclick="openOne(\'' + esc(x.mac) + '\')">' + row + '</button>' : '<div class="lgr">' + row + '</div>';
+  });
+  var more = l.length > LGN ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="LGN+=60;listLog()">عرض المزيد (' + (l.length - LGN) + ')</button>'
+    : (!LGEND && LG.length ? '<button class="btn" style="width:100%;margin-bottom:12px" onclick="lgOlder(this)">أقدم...</button>' : "");
+  $("lglist").innerHTML = l.length ? '<section class="list lgl">' + h + '</section>' + more
+    : '<div class="card"><small class="hint">' + (LG.length ? "لا توجد نتائج" : "السجل فاضي. من الآن يُكتب هنا كل تغيير: مين عملو ووقتيش.") + '</small></div>';
+}
+function lgOlder(b) {
+  if (!LG || !LG.length) return;
+  b.disabled = true;
+  api("/api/admin/log?before=" + LG[LG.length - 1].id).then(function (l) {
+    l = Array.isArray(l) ? l : []; LGEND = l.length < 400; LG = LG.concat(l); LGN += 60; listLog();
+  }).catch(function (e) { b.disabled = false; fail(e); });
+}
+// ---- v54 for the distributors (the owner: «والموزعين اعملها كمان نفس الشي»): «⋯» on every card, the quick subscription, their own log ----
+function dvMenu(ev, m) {
+  ev.stopPropagation();
+  var d = dvFind(m);
+  if (!d) return;
+  rmClose();
+  var k = "'" + m + "'", st = d._st;
+  var it = function (i, t, f) { return '<button type="button" onclick="rmClose();' + f + '"><span>' + i + '</span>' + t + '</button>'; };
+  var box = document.createElement("div");
+  box.id = "rmenu"; box.className = "rmenu";
+  box.innerHTML = '<div class="rmh"><b>' + esc(d.note || "بدون اسم") + '</b><small class="mono">' + esc(m) + '</small></div>' +
+    (st != "stopped" ? '<button type="button" onclick="dvmExt(' + k + ')"><span>⏩</span>' + (st == "active" ? "تمديد" : "تفعيل") + '</button>' : "") +
+    it("⚡", "اشتراك سريع", "qsOpen(" + k + ",'d')") + it("⧉", "نسخ الماك", "copyText(" + k + ")") +
+    it("📋", d._open ? "إخفاء التفاصيل" : "التفاصيل", "dvOpen(" + k + ")") + it("🔑", "تصفير رمز الباقات", "dvPin(" + k + ")");
+  document.body.appendChild(box);
+  rmPlace(ev.currentTarget || ev.target);
+  bk(function () { return !!$("rmenu"); }, rmClose);
+}
+// the lengths with their points, in the same menu (dvActivate asks before it pays)
+function dvmExt(m) {
+  var b = $("rmenu"), d = dvFind(m);
+  if (!b || !d) return;
+  var k = "'" + m + "'";
+  if (!d._ref) d._ref = randRef();
+  b.innerHTML = '<div class="rmh"><b>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</b><small>رصيدك ' + pts(DVM.points) + '</small></div>' +
+    DVPLANS.map(function (p) {
+      return '<button type="button"' + (p.points > DVM.points ? " disabled" : "") + ' onclick="rmClose();dvActivate(' + k + ',' + p.months + ')"><span>⏩</span>' + dvPlanLabel(p) + ' · ' + pts(p.points) + '</button>';
+    }).join("") + '<button type="button" onclick="rmClose()"><span>✕</span>إلغاء</button>';
+}
+var DVA = null, DVAON = false, DVAN = 30;
+function dvActBox() {
+  var e = $("dvact");
+  if (!e) return;
+  e.innerHTML = '<div class="row" style="justify-content:space-between"><b>سجل النشاط</b><button class="btn sm" onclick="DVAON=!DVAON;DVAN=30;dvActBox();if(DVAON)dvActLoad()">' + (DVAON ? "إخفاء ⌃" : "عرض ⌄") + '</button></div>' +
+    (DVAON ? '<div id="dvalist">' + (DVA ? dvActRows() : '<small class="hint">جارٍ التحميل...</small>') + '</div>' : "");
+}
+function dvActLoad() {
+  api("/api/dist/log").then(function (l) { DVA = Array.isArray(l) ? l : []; dvActBox(); }).catch(function (e) {
+    var x = $("dvalist"); if (x) x.innerHTML = '<small class="hint">' + (e && e.message === "404" ? "يعمل بعد تحديث الخادم." : "تعذّر الاتصال بالخادم") + '</small>';
+  });
+}
+function dvActRows() {
+  if (!DVA.length) return '<small class="hint">ما في شي بعد. من الآن يُكتب هنا كل تغيير على أجهزتك: مين عملو ووقتيش.</small>';
+  var day = "", h = "", wl = { me: "أنت", admin: "الإدارة", c: "الزبون", other: "موزع آخر" };
+  DVA.slice(0, DVAN).forEach(function (x) {
+    var dy = lgDay(x.ts), k = LGKINDS[x.kind] || ["•", "#eef1f8", x.kind], d = x.mac ? dvFind(x.mac) : null, name = d ? d.note : x.note;
+    if (dy != day) { day = dy; h += '<div class="lgday">' + esc(dy) + '</div>'; }
+    h += '<div class="lgr"><i style="background:' + k[1] + '">' + k[0] + '</i><span><b>' + esc(lgText(x)) + '</b> <span class="lgwho' + (x.who == "me" ? " me" : x.who == "c" ? " cu" : "") + '">' + (wl[x.who] || "") + '</span><small>' +
+      [name ? esc(name) : "", x.mac ? '<span class="mono">' + esc(x.mac) + '</span>' : "", lgTime(x.ts)].filter(Boolean).join(" · ") + '</small></span></div>';
+  });
+  return '<section class="lgl">' + h + '</section>' + (DVA.length > DVAN ? '<button class="btn" style="width:100%;margin-top:8px" onclick="DVAN+=30;dvActBox()">عرض المزيد (' + (DVA.length - DVAN) + ')</button>' : "");
+}
+// ---- v54: «⋯» beside every distributor on «الموزعون» (the owner: «يطلع الموزعين وزر جنبو يطلع اجهزتو وشحن رصيد وهيك») ----
+function dsMenu(ev, id) {
+  ev.stopPropagation();
+  var x = dsFind(id);
+  if (!x) return;
+  rmClose();
+  var k = "'" + id + "'";
+  var it = function (i, t, f, c) { return '<button type="button"' + (c ? ' class="' + c + '"' : "") + ' onclick="rmClose();' + f + '"><span>' + i + '</span>' + t + '</button>'; };
+  var box = document.createElement("div");
+  box.id = "rmenu"; box.className = "rmenu";
+  box.innerHTML = '<div class="rmh"><b>' + esc(dLabel(x)) + '</b><small>رصيده ' + pts(x.points) + ' · ' + x.devices + ' جهاز</small></div>' +
+    it("📺", "أجهزته (" + x.devices + ")", "dsGo(" + k + ",'devs')") +
+    it("⭐", "شحن / خصم رصيد", "dsGo(" + k + ",'pts')") +
+    it("📜", "سجل النقاط", "dsLog(" + k + ")") +
+    it("🕘", "سجل نشاطه", "LGW='d:" + id + "';LGK='all';LGQ='';go(TAB_LOG)") +
+    it("💬", "واتساب الموزع", "dsTest(" + k + ")") +
+    it("🔗", "نسخ رابطه (" + esc(x.code) + ")", "copyText(distUrl(dsFind(" + k + ")))") +
+    it("✏️", "تعديل بياناته", "dsGo(" + k + ",'edit')") +
+    it(x.active ? "⏸" : "▶", x.active ? "تعطيل الموزع" : "تفعيل الموزع", "dsOnOff(" + k + ")") +
+    it("🗑", "حذف الموزع", "dsDel(" + k + ")", "x");
+  document.body.appendChild(box);
+  rmPlace(ev.currentTarget || ev.target);
+  bk(function () { return !!$("rmenu"); }, rmClose);
+}
+// opens his card at the part that was asked for, and brings it into sight
+function dsGo(id, what) {
+  if (what == "pts") { if (!DSP[id]) DSP[id] = { amount: "", note: "" }; }
+  else if (!DSO[id]) { DSO[id] = true; DSN[id] = 10; dsLoadLog(id); bk(function () { return DSO[id]; }, function () { DSO[id] = false; dsDraw(); }); }
+  if (what == "edit") DSE[id] = true;
+  dsDraw();
+  var e = $("ds-" + id);
+  if (e && e.scrollIntoView) { try { e.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (er) { e.scrollIntoView(); } }
+  if (what == "pts") { var a = $("dsa-" + id); if (a) setTimeout(function () { a.focus(); }, 300); }
+}
+function dsOnOff(id) {
+  var x = dsFind(id);
+  if (!x || DSBUSY) return;
+  if (!confirm((x.active ? "تعطيل" : "تفعيل") + " الموزع " + x.name + " ؟" + (x.active ? "\nما بيقدر يدخل على لوحته ولا يفعّل أجهزة، وأجهزته بتضل شغالة." : ""))) return;
+  DSBUSY = true;
+  api("/api/admin/distributors", "PUT", dsBody(x, { active: !x.active })).then(function () {
+    DSBUSY = false;
+    return dsReload(true).then(function () { say(x.active ? "تم تعطيل الموزع" : "تم تفعيل الموزع"); });
+  }).catch(function (e) { DSBUSY = false; fail(e); });
 }

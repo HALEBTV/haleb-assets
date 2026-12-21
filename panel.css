@@ -346,3 +346,26 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 /* v51: where a request came from */
 .src{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0;display:inline-block;font-size:12px;font-weight:700;border-radius:8px;padding:2px 8px;margin-inline-start:6px;vertical-align:middle}
 .src.app{background:#fdeeee;color:#c4121c}.src.web{background:#e7effb;color:#1e5fbf}
+/* v54: «⋯» on every line, its menu, the quick subscription window, the activity log */
+.cum{flex:none;width:40px;height:40px;margin:0 4px 0 10px;border:0;border-radius:12px;background:#e4ecfa;color:#1b2440;font-size:22px;font-weight:bold;line-height:1;cursor:pointer}
+.cum:active{background:#151b2e;color:#fff}
+.rmenu{position:fixed;z-index:30;width:236px;max-height:80vh;overflow:auto;background:#fff;border:1px solid #d6def0;border-radius:16px;box-shadow:0 10px 30px rgba(15,22,45,.25)}
+.rmenu .rmh{padding:10px 14px 8px;border-bottom:1px solid #eef1f8}.rmenu .rmh b{display:block;font-size:14px}.rmenu .rmh small{color:#5b6a8f;font-size:12px}
+.rmenu button{display:flex;gap:10px;align-items:center;width:100%;padding:11px 14px;border:0;border-bottom:1px solid #eef1f8;background:none;color:#1b2440;font:inherit;font-size:15px;text-align:start;cursor:pointer}
+.rmenu button:last-child{border-bottom:0}.rmenu button span{width:22px;text-align:center}.rmenu button.x{color:#c4121c}.rmenu button:active{background:#eef2fb}
+.modal.sheet{align-items:flex-end;padding:0}
+.modal.sheet .card{border-radius:24px 24px 0 0;max-width:560px;padding:12px 16px 18px}
+.modal.sheet .grab{width:46px;height:5px;border-radius:3px;background:#cdd5e6;margin:0 auto 10px}
+.lgday{font-size:12px;color:#5b6a8f;margin:12px 6px 6px}
+.lgl .lgr{display:flex;gap:10px;align-items:flex-start;width:100%;padding:10px 12px;border:0;border-bottom:1px solid #e9eef8;background:none;color:inherit;font:inherit;text-align:start}
+.lgl button.lgr{cursor:pointer}.lgl .lgr:last-child{border-bottom:0}
+.lgr i{flex:none;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:17px}
+.lgr span{flex:1;min-width:0;font-size:14px;line-height:1.55}.lgr small{display:block;color:#5b6a8f;font-size:12px}
+.lgwho{display:inline-block;white-space:nowrap;font-size:11px;padding:1px 8px;border-radius:10px;background:#f6e7c4;color:#6b4a00}
+.lgwho.me{background:#d9e3fa;color:#1b3a8a}.lgwho.cu{background:#e2f2e6;color:#14532d}
+.card.dev .head .cum{margin:0 8px 0 0}
+.rmenu button[disabled]{opacity:.45;cursor:default}
+.card.dst .head .cum{margin:0 6px 0 0}
+.dsl .dsr{border-bottom:1px solid #e9eef8}.dsl .dsr:last-child{border-bottom:0}.dsl .dsr > .cu{border-bottom:0}
+.dsl .dsr.on{background:#f6f8fd}.dsl .dsx{padding:0 12px 12px}.dsl .dsx .pick{margin-top:0}
+.av.off{background:#eceff5;color:#9aa3b8}
