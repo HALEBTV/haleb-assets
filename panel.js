@@ -506,6 +506,7 @@ function prep(d) {
 }
 // the list from the server joins the list in the page; a device that is being saved keeps what the page has
 function mergeD(list) {
+  retLoad();
   var old = {}, i;
   for (i = 0; i < D.length; i++) old[D[i].mac] = D[i];
   var out = [];
@@ -654,7 +655,7 @@ function cardD(d, extra) {
     '<div class="tap" role="button" tabindex="0" aria-expanded="' + (d._open ? "true" : "false") + '" onclick="openD(' + k + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openD(' + k + ')}">' +
     '<div class="names"><div class="mac">' + esc(m) + '</div><small>' + (d.note ? esc(d.note) : "بدون ملاحظة") + '</small></div>' + pillOf(d, true) +
     '<i class="chev" aria-hidden="true">' + (d._open ? "⌃" : "⌄") + '</i></div></div>' +
-    (meta ? '<div class="meta">' + meta + '</div>' : "") + (extra ? '<div class="meta">' + extra + '</div>' : "") + '<div class="acts">' + acts + '</div>' +
+    (RET[m] ? '<div class="meta">' + retLine(m) + '</div>' : "") + (meta ? '<div class="meta">' + meta + '</div>' : "") + (extra ? '<div class="meta">' + extra + '</div>' : "") + '<div class="acts">' + acts + '</div>' +
     (d._pick ? pickBox(d) : "") + (d._open ? detailsOf(d) : "") + '</div>';
 }
 
@@ -764,7 +765,7 @@ function rD() {
       T == TAB_NEW ? sortSel("ds", SRNEW, "SRNEW=this.value;DSHOW=50;listD()") :
       T == TAB_EXP ? sortSel("ds", SREXP, "SREXP=this.value;DSHOW=50;listD()", SORTS_EXP) : "") +
     (T == TAB_NEW ? '<div id="usage">' + usageBox() + '</div>' : "") +
-    '<div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
+    '<div id="dwhere"></div><div class="chips" id="dchips"></div><div id="dinfo"></div><div id="dopts"></div><div id="dlist"></div><div id="dmore"></div>';
   listD();
 }
 function listD() {
@@ -788,6 +789,7 @@ function listD() {
     '<span class="selact">' + selb + (full ? '<button class="lnk" onclick="OPTS=!OPTS;listD()">خيارات ' + (OPTS ? "⌃" : "⌄") + '</button>' : '<button class="lnk" onclick="reloadD()">↻ تحديث</button>') + '</span></div>' +
     (SELMODE && v.length ? '<div class="selrow"><label class="sw"><input type="checkbox" id="sall"' + (all ? " checked" : "") + ' onchange="selAll(this.checked)"> تحديد الكل (' + v.length + ')</label></div>' : "");
   $("dopts").innerHTML = full && OPTS ? optsBox() : "";
+  whereAsk(q);
   for (i = 0; i < n; i++) h += T == TAB_GONE ? rowG(v[i]) : full ? rowD(v[i]) : cardD(v[i]);
   if (T == TAB_GONE && h) h = '<small class="hint grh">' + (GOF == "away" && !q ? "ما فتحوا التطبيق من أسبوع وأكثر. انتبه: ممكن يكون بينهم زبون دافع." : "أخدوا تجربة، وما اشتركوا، وما فتحوا التطبيق من يومين وأكثر.") + '</small>' + h;
   if ((full || T == TAB_GONE) && h) h = '<section class="list">' + h + '</section>';
@@ -1773,7 +1775,7 @@ function rowD(d) {
   if (s[0]) s[0] = esc(s[0]); else s[0] = d.note ? "" : (d.sub && d.sub.md ? esc(niceModel(d.sub.md)) : "بدون اسم");
   return '<div class="cu' + (SEL[d.mac] ? " sel" : "") + '" id="dv-' + kid(d.mac) + '">' +
     (SELMODE ? '<label class="chk"><input type="checkbox"' + (SEL[d.mac] ? " checked" : "") + ' onchange="selD(' + k + ',this.checked)"></label>' : "") +
-    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s.filter(Boolean).join(" · ") + (nf ? ' · <em>⚠ ' + nf + '</em>' : "") + '</small></span>' + endPill(d) + '</button>' + (SELMODE ? "" : '<button type="button" class="cum" title="أوامر" onclick="rowMenu(event,' + k + ')">⋯</button>') + '</div>';
+    '<button type="button" class="cub" onclick="openOne(' + k + ')">' + avaOf(d) + '<span class="cun"><b' + (d.note ? "" : ' class="mono"') + '>' + esc(d.note || d.mac) + '</b><small>' + s.filter(Boolean).join(" · ") + (nf ? ' · <em>⚠ ' + nf + '</em>' : "") + '</small>' + retLine(d.mac) + '</span>' + endPill(d) + '</button>' + (SELMODE ? "" : '<button type="button" class="cum" title="أوامر" onclick="rowMenu(event,' + k + ')">⋯</button>') + '</div>';
 }
 // ---- the page of one customer ----
 var ONE = "";
@@ -1795,7 +1797,7 @@ function rOne() {
   $("view").innerHTML = '<div id="one"><button type="button" class="back" onclick="oneBack()">→ رجوع</button>' +
     '<div class="hero">' + avaOf(d) + '<div><b>' + esc(d.note || "بدون اسم") + '</b><small>' + (st == "active" ? (se ? "الاشتراك " : "التفعيل ") + (l > 0 ? "ينتهي " : "انتهى ") + esc(fmt(new Date(endAt(d)).toISOString())) : seenOf(d)) + '</small></div>' + endPill(d) + '</div>' +
     '<div class="acs">' + ac("clock", st == "active" ? "تمديد" : "تفعيل", st == "stopped" ? "startD(" + k + ")" : "pickD(" + k + ")", "go") + ac("plus", "اشتراك", "subOpen('a'," + k + ")") +
-    (msgOk() ? ac("chat", "رسالة", "msgOpen([" + k + "])") : "") + ac("phone", "واتساب", "waOpen(" + k + ")") + '</div>' + (d._pick ? pickBox(d) : "") +
+    (msgOk() ? ac("chat", "رسالة", "msgOpen([" + k + "])") : "") + ac("phone", "واتساب", "waOpen(" + k + ")") + '</div>' + (d._pick ? pickBox(d) : "") + retBlock(d.mac) +
     '<h2>الزبون</h2><section class="kv frm"><label>الاسم<input type="text" id="onenote" value="' + esc(d.note) + '" placeholder="اسم الزبون" onchange="saveNote(' + k + ',this.value)"></label>' +
     '<label>رقم واتساب<input type="text" inputmode="tel" autocomplete="off" class="mono" dir="ltr" style="text-align:left" id="onephone" value="' + esc(d.phone || "") + '" placeholder="+963..." onchange="savePhone(' + k + ',this.value)"></label></section>' +
     '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' + inUseDel(d) : "") +
@@ -2603,4 +2605,93 @@ function dsOnOff(id) {
     DSBUSY = false;
     return dsReload(true).then(function () { say(x.active ? "تم تعطيل الموزع" : "تم تفعيل الموزع"); });
   }).catch(function (e) { DSBUSY = false; fail(e); });
+}
+
+// ---- v56 (the owner 2026-12-22): a deleted device that comes back is told; the search finds a MAC in every part ----
+// RET: the devices that were here before (deleted, or a trial before they registered again), from /api/admin/returned
+var RET = {}, RETAT = 0;
+function retLoad() {
+  if (ROLE == "dist" || Date.now() - RETAT < 60000) return;
+  RETAT = Date.now();
+  api("/api/admin/returned").then(function (l) {
+    var m = {};
+    (l || []).forEach(function (x) { m[x.mac] = x; });
+    var was = JSON.stringify(RET);
+    RET = m;
+    if (JSON.stringify(RET) !== was && !typing()) viewRedraw();
+  }).catch(function () { RETAT = 0; });
+}
+function retLine(mac) {
+  var x = RET[mac];
+  if (!x) return "";
+  var del = x.dels[0], tr = x.trials[0], p = [];
+  if (del && del.note) p.push("باسم " + esc(del.note));
+  p.push(tr ? "أخد تجربة" + (tr.sname ? " (" + esc(tr.sname) + ")" : "") : "ما أخد تجربة");
+  return '<span class="ret">🔁 كان عندك قبل · ' + p.join(" · ") + '</span>';
+}
+function retBlock(mac) {
+  var x = RET[mac];
+  if (!x) return "";
+  var h = '<h2>🔁 كان عندك قبل</h2><section class="kv retk">';
+  x.dels.forEach(function (d) {
+    h += '<p><small>انحذف ' + esc(fmt(d.ts)) + '</small><b>' + esc(d.note || "بدون اسم") + '</b></p>' + (d.text ? '<p><small>وقتها</small><b>' + esc(d.text) + '</b></p>' : "");
+  });
+  if (!x.dels.length) h += '<p><small>انحذف</small><b>قبل سجل النشاط (ما منعرف الاسم)</b></p>';
+  if (x.trials.length) x.trials.forEach(function (t) {
+    h += '<p><small>تجربة ' + esc(fmt(t.created)) + '</small><b>' + esc(t.sname || "طلب تجربة") + ' · ' + esc(t.status == "done" ? "انعطت" : t.status == "refused" ? "مرفوضة" : t.status == "new" ? "ما انردّ عليها" : t.status) + '</b></p>';
+  });
+  else h += '<p><small>تجربة</small><b>ما أخد تجربة قبل</b></p>';
+  return h + '</section>';
+}
+// the search boxes: what looks like a MAC is written in capitals with a colon after every two signs (digits alone stay as
+// they are: they can be a phone number; the search finds a MAC without colons too)
+var SQIDS = { dq: 1, mvq: 1, lgq: 1, dvq: 1, meq: 1 };
+document.addEventListener("input", function (e) {
+  var el = e.target;
+  if (!el || !SQIDS[el.id]) return;
+  var v = el.value, f = macTyped(v);
+  if (f !== v) el.value = f;
+}, true);
+function macTyped(v) {
+  if (!/^[0-9a-fA-F:\-\s]+$/.test(v) || !(/[a-fA-F]/.test(v) || /[:\-]/.test(v))) return v;
+  var h = v.replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
+  return h ? h.match(/.{1,2}/g).join(":") : v.toUpperCase();
+}
+// where a MAC (or a name) is, in every part of the panel (asked of the server a moment after the typing stops)
+var WQ = "", WT = 0, WRES = null;
+function whereAsk(q) {
+  var box = $("dwhere");
+  if (!box) return;
+  var hex = q.replace(/[^0-9a-fA-F]/g, ""), isMac = /^[0-9a-fA-F:\-\s]+$/.test(q) && hex.length >= 4;
+  if (ROLE == "dist" || !(isMac || q.replace(/\s/g, "").length >= 3)) { WQ = ""; WRES = null; box.innerHTML = ""; return; }
+  if (q === WQ && WRES) { box.innerHTML = whereBox(WRES); return; }
+  WQ = q;
+  clearTimeout(WT);
+  WT = setTimeout(function () {
+    api("/api/admin/find?q=" + encodeURIComponent(q)).then(function (j) {
+      if (WQ !== q) return;
+      WRES = j;
+      var b = $("dwhere");
+      if (b) b.innerHTML = whereBox(j);
+    }).catch(function () {});
+  }, 450);
+}
+function whereBox(j) {
+  var L = [], g = function (ic, t, f) { L.push('<button type="button" class="wh" onclick="' + f + '"><i>' + ic + '</i><span>' + t + '</span></button>'); };
+  var qv = "'" + esc(String(j.q || "").replace(/'/g, "")) + "'";
+  (j.devices || []).forEach(function (d) {
+    var cur = find(d.mac), page = !cur ? "باللوحة" : cur.dist ? "عند الموزع " + esc(distName(cur.dist) || "") : isNew(cur) ? "بالأجهزة الجديدة" : cur._st == "expired" ? "بالأجهزة المنتهية" : "بزبائني";
+    g("📱", '<b class="mono">' + esc(d.mac) + '</b> ' + esc(d.note || "") + ' · ' + page + (RET[d.mac] ? " · 🔁 كان عندك قبل" : ""), "openOne('" + d.mac + "')");
+  });
+  (j.trials || []).forEach(function (t) { g("🎬", "طلب تجربة من التطبيق · " + esc(t.sname || "") + " · " + esc(fmt(t.created)) + ' <span class="mono">' + esc(t.mac) + '</span>', "go(TAB_TRY)"); });
+  (j.web || []).forEach(function (t) { g("🌐", "طلب من الموقع · " + esc(t.need || "") + (t.app ? " · " + esc(t.app) : "") + " · " + esc(fmt(t.ts)) + ' <span class="mono">' + esc(t.mac || "") + '</span>', "RQS='web';go(TAB_TRY)"); });
+  (j.faults || []).forEach(function (t) { g("⚠️", "أعطال: " + t.n + " · آخرها " + esc(fmt(t.last)) + ' <span class="mono">' + esc(t.mac) + '</span>', "go(TAB_FLT)"); });
+  (j.fb || []).forEach(function (t) { g("⭐", "تقييم " + t.stars + " نجوم · " + esc(fmt(t.created)), "go(TAB_FB)"); });
+  (j.moves || []).forEach(function (t) { g("⇄", "انتقل من " + esc(t.sname || "؟") + " لـ " + esc(t.dname || "؟") + " · " + esc(fmt(t.ts)) + (t.note ? " · " + esc(t.note) : ""), "MVQ=" + qv + ";go(TAB_MOV)"); });
+  var dels = (j.log || []).filter(function (t) { return t.kind == "del"; });
+  dels.forEach(function (t) { g("🗑", "انحذف " + esc(fmt(t.ts)) + (t.note ? " · باسم " + esc(t.note) : "") + (t.text ? " · " + esc(t.text) : "") + ' <span class="mono">' + esc(t.mac) + '</span>', "LGQ=" + qv + ";go(TAB_LOG)"); });
+  var other = (j.log || []).length - dels.length;
+  if (other > 0) g("🕘", "بسجل النشاط: " + other + " عملية", "LGQ=" + qv + ";go(TAB_LOG)");
+  if (!L.length) return j.mac ? '<div class="card whc"><b>وين موجود؟</b><small>ما في أثر لهالماك بأي مكان باللوحة.</small></div>' : "";
+  return '<div class="card whc"><b>وين موجود؟</b>' + L.join("") + '</div>';
 }

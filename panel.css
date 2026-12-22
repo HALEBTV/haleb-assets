@@ -370,3 +370,7 @@ body.shot{overflow:hidden}body.shot .msg{z-index:120}
 .dsl .dsr.on{background:#f6f8fd}.dsl .dsx{padding:0 12px 12px}.dsl .dsx .pick{margin-top:0}
 .av.off{background:#eceff5;color:#9aa3b8}
 .btn.web{background:#eef2fb}.btn.web.on{background:#f6e7c4;color:#6b4a00;font-weight:600}
+
+.ret{display:block;margin-top:3px;font-size:12px;color:#8a5a00;font-weight:600;white-space:normal}.retk{border:1px solid #f0d38a;background:#fff9e8}
+.whc{display:flex;flex-direction:column;gap:6px}.whc>b{font-size:14px}.whc small{color:#5b6685}
+.wh{display:flex;align-items:center;gap:10px;text-align:right;border:1px solid #e3e8f2;background:#f7f9fc;border-radius:12px;padding:9px 11px;font:inherit;font-size:13.5px;color:#14203a;cursor:pointer}.wh i{font-style:normal;font-size:17px;flex:none}.wh span{flex:1;min-width:0;overflow-wrap:anywhere}
