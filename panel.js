@@ -1803,7 +1803,7 @@ function rOne() {
     '<h2>الاشتراك</h2>' + (d.sub && d.sub.pk ? '<section class="kv">' + line("السيرفر", esc(d.sub.pk)) + (d.sub.pu ? line("المستخدم", '<span class="mono">' + esc(d.sub.pu) + '</span>', copyBtn(d.sub.pu)) : "") + (e ? line("ينتهي", esc(dayOf(e))) : "") + (d.sub.np ? line("آخر ما شاهده", esc(d.sub.np)) : "") + '</section>' + inUseDel(d) : "") +
     typedBlock(d) + subBlock("a", d) + endsBlock(d) + msgNow(d) +
     '<h2>الجهاز</h2><section class="kv">' + line("الحالة", seenOf(d)) + line("MAC", '<span class="mono">' + esc(d.mac) + '</span>', copyBtn(d.mac)) + (d.key ? line("Device Key", '<span class="mono">' + esc(d.key) + '</span>', copyBtn(d.key)) : "") +
-    line("النوع", esc((d.sub && d.sub.md ? niceModel(d.sub.md) : "غير معروف") + (d.sub && d.sub.os ? " · أندرويد " + d.sub.os : ""))) + line("نسخة التطبيق", esc(appVer(d) || (d.last_seen ? "قديمة" : "لم يتصل بعد"))) + line("سُجّل", esc(fmt(d.created))) +
+    line("النوع", esc((d.sub && d.sub.md ? niceModel(d.sub.md) : "غير معروف") + (d.sub && d.sub.os ? " · أندرويد " + d.sub.os : ""))) + line("نسخة التطبيق", esc(appVer(d) || (d.last_seen ? "قديمة" : "لم يتصل بعد"))) + fupLine(d) + line("سُجّل", esc(fmt(d.created))) +
     '<p><small>انتهاء التفعيل</small><input type="date" value="' + esc((d.expiry || "").slice(0, 10)) + '" onchange="saveExp(' + k + ',this.value)"></p>' +
     (DSOK ? line("صاحب الجهاز", d.dist ? esc(distName(d.dist) || "موزع محذوف") : "لي", '<button type="button" class="lnk" onclick="moveOpen([' + k + '])">⇄ نقل</button>') : "") + '</section>' +
     '<div class="dz">' + (st == "active" ? '<button class="btn x" onclick="stopD(' + k + ')"' + b + '>إيقاف الجهاز</button>' : "") + '<button class="btn" onclick="pinD(' + k + ')">تصفير رمز الباقات</button><button class="btn x" onclick="delD(' + k + ')">حذف</button></div></div>';
@@ -2694,4 +2694,25 @@ function whereBox(j) {
   if (other > 0) g("🕘", "بسجل النشاط: " + other + " عملية", "LGQ=" + qv + ";go(TAB_LOG)");
   if (!L.length) return j.mac ? '<div class="card whc"><b>وين موجود؟</b><small>ما في أثر لهالماك بأي مكان باللوحة.</small></div>' : "";
   return '<div class="card whc"><b>وين موجود؟</b>' + L.join("") + '</div>';
+}
+
+// ---- v57 (Worker v65): a forced update for this device only -------------------------------------------------------------
+function fupLine(d) {
+  var k = "'" + d.mac + "'", v = appVer(d), want = (C && C.version) || "", on = !!(d.sub && d.sub.fup), bz = d._busy ? " disabled" : "";
+  if (!d.last_seen) return "";
+  if (on) return '<p><small>تحديث إجباري</small><b>⏳ بانتظار ما يحدّث</b><button type="button" class="lnk" onclick="fupSet(' + k + ',false)"' + bz + '>إلغاء</button></p>';
+  if (v && want && verCmp(v, want) >= 0) return '<p><small>تحديث إجباري</small><b>✓ عندو آخر نسخة</b></p>';
+  if (!v || verCmp(v, "2.0.8") < 0) return '<p><small>تحديث إجباري</small><b class="hint">نسختو قديمة كتير، ابعتلو يحدّث من get.halepsat.org</b></p>';
+  if (!want || want == "1.0.0") return '<p><small>تحديث إجباري</small><b class="hint">عرض التحديث مسكّر (نسخة التحديث فاضية)</b></p>';
+  return '<p><small>تحديث إجباري</small><button type="button" class="btn" onclick="fupSet(' + k + ',true)"' + bz + '>🔄 تحديث إجباري لهالجهاز</button></p>';
+}
+function fupSet(m, on) {
+  var d = find(m);
+  if (!d || d._busy) return;
+  if (on && !confirm("بيطلع عند هالزبون بس شباك التحديث لنسخة " + ((C && C.version) || "") + " بلا «لاحقاً»، بأول فحص (خلال دقيقة تقريباً).\nموافق؟")) return;
+  d._busy = true; rOne();
+  api("/api/admin/fup", "PUT", { mac: m, on: on }).then(function () {
+    d.sub = d.sub || {}; if (on) d.sub.fup = true; else delete d.sub.fup;
+    d._busy = false; d._kept = Date.now(); rOne(); say(on ? "تم، بيطلعلو التحديث الإجباري بأول فحص" : "انلغى التحديث الإجباري لهالجهاز");
+  }).catch(function (e) { d._busy = false; rOne(); fail(e); });
 }
