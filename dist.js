@@ -782,6 +782,7 @@ function subSave(w, m) {
     // the seller gave a subscription: the server marks the device as his (v35)
     if (w != "d" && list.length) d.mine = true;
     subRedraw(w, m);
+    if (w == "d" && !was) dvTryGiven(m);
     say(was ? "تم تحديث الاشتراك في مكانه" : sent ? "انضاف الاشتراك ووصلت الرسالة للجهاز ✓" : sent === false ? "انضاف الاشتراك، بس الرسالة ما انبعتت: ابعتها من زر «✉ رسالة»" : "تمت إضافة الاشتراك");
   }).catch(function (er) {
     d._busy = false;
@@ -881,6 +882,72 @@ document.addEventListener("visibilitychange", function () {
   if (!document.hidden && ROLE == "dist" && DK && DVLOAD && Date.now() - DVLOAD > 60000 && !DVBUSY) distLoad(true);
 });
 
+// v60: the trial requests of his customers, and the button that brings them to his Telegram
+var DVTR = [], DVTG = null, DVTRA = false, DVTGW = false;
+function dvTryLoad() {
+  api("/api/dist/trials").then(function (l) { DVTR = Array.isArray(l) ? l : []; dvTryDraw(); }).catch(function () {});
+  if (!DVTGW) api("/api/dist/telegram").then(function (r) { DVTG = r; dvTgDraw(); }).catch(function () {});
+}
+function dvTgDraw(msg) {
+  var e = $("dvtg"), r = DVTG;
+  if (!e) return;
+  if (!r || (!r.set && !r.link)) { e.innerHTML = ""; return; }
+  e.innerHTML = r.set
+    ? '<div class="card" style="padding:10px 14px"><div class="row" style="justify-content:space-between"><span>✅ طلبات التجربة توصلك على تلغرام' + (r.name ? ' <small class="hint" style="display:inline">(' + esc(r.name) + ')</small>' : "") + '</span><button class="lnk" onclick="dvTgOff()">إلغاء الربط</button></div></div>'
+    : '<div class="card"><b>📲 خلّي طلبات التجربة توصلك على تلغرام</b><div class="meta">اضغط الزر، وبيفتح تلغرام. اضغط «ابدأ» أو START، وارجع لهون.</div>' +
+      '<div class="acts"><a class="btn go" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(r.link) + '" onclick="DVTGW=true">اربط تلغرام</a><button class="btn" onclick="dvTgCheck()">ضغطت ابدأ ✓</button></div>' +
+      (msg ? '<div class="meta warn">' + esc(msg) + '</div>' : "") + '</div>';
+}
+function dvTgCheck(quiet) {
+  return api("/api/dist/telegram", "POST", {}).then(function (r) {
+    if (r.set) { DVTG = r; DVTGW = false; dvTgDraw(); say("تم ربط تلغرام ✓"); return; }
+    if (r.error == "old") { DVTGW = false; dvTryLoad(); if (!quiet) say("انتهت مدة الرابط، اضغط «اربط تلغرام» من جديد"); return; }
+    if (!quiet) dvTgDraw(r.error == "network" ? "تلغرام ما ردّ، جرّب بعد شوي" : "لسا ما وصلنا شي. افتح تلغرام واضغط «ابدأ»، وارجع جرّب.");
+  }).catch(function (e) { if (!quiet) fail(e); });
+}
+function dvTgOff() {
+  if (!confirm("إلغاء الربط؟ ما بقى توصلك طلبات التجربة على تلغرام.")) return;
+  api("/api/dist/telegram", "DELETE").then(function () { DVTG = null; dvTryLoad(); }).catch(fail);
+}
+// back from Telegram: looked up by itself
+document.addEventListener("visibilitychange", function () { if (!document.hidden && DVTGW && ROLE == "dist" && DK) dvTgCheck(true); });
+function dvTryDraw() {
+  var e = $("dvtry"); if (!e) return;
+  var n = DVTR.filter(function (x) { return x.status == "new"; }), l = DVTRA ? DVTR : n;
+  if (!DVTR.length) { e.innerHTML = ""; return; }
+  e.innerHTML = '<div class="card"><div class="row" style="justify-content:space-between"><b>🎁 طلبات التجربة' + (n.length ? ' <span class="tag">' + n.length + '</span>' : "") + '</b>' +
+    (DVTR.length > n.length ? '<button class="btn sm" onclick="DVTRA=!DVTRA;dvTryDraw()">' + (DVTRA ? "الجديدة بس" : "عرض الكل") + '</button>' : "") + '</div>' +
+    (l.length ? l.map(function (x) {
+      var st = x.status == "new" ? '<span class="pill wait">جديد · ' + esc(ago(x.created)) + '</span>' : x.status == "done" ? '<span class="pill">تمّت</span>' : '<span class="pill off">مرفوض</span>';
+      return '<div class="pl"><div class="head"><div class="names"><div class="mac">' + esc(x.mac) + '</div><small>' + (x.note ? esc(x.note) : "بدون اسم") + '</small></div>' + st + '</div>' +
+        '<div class="meta">السيرفر: <b>' + esc(x.sname) + '</b>' + (x.phone ? ' · واتساب: <b class="mono" dir="ltr" style="unicode-bidi:isolate">' + esc(x.phone) + '</b>' : "") + '</div>' +
+        '<div class="acts">' + (x.wa ? '<a class="btn go" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(waUrl(x.wa)) + '">واتساب الزبون</a>' : "") +
+        (x.status == "new" ? '<button class="btn pri" onclick="dvTryAdd(' + Number(x.id) + ')">＋ أضف التجربة</button><button class="btn" onclick="dvTrySet(' + Number(x.id) + ',\'done\')">تمّت</button><button class="btn" onclick="dvTrySet(' + Number(x.id) + ',\'no\')">رفض</button>' : "") + '</div></div>';
+    }).join("") : '<div class="meta">ما في طلبات جديدة.</div>') + '</div>';
+}
+function dvTrySet(id, st, quiet) {
+  return api("/api/dist/trials", "PUT", { id: id, status: st }).then(function () {
+    DVTR.forEach(function (x) { if (x.id == id) x.status = st; });
+    dvTryDraw(); if (!quiet) say("تم");
+  }).catch(function (e) { if (!quiet) fail(e); });
+}
+// the form of a new subscription on that device, with the server the customer chose
+function dvTryAdd(id) {
+  var x = DVTR.filter(function (y) { return y.id == id; })[0];
+  if (!x) return;
+  if (!dvFind(x.mac)) { say("الجهاز مو بقائمتك، اضغط «تحديث»"); return; }
+  DVQ = x.mac; $("dvq").value = x.mac; dvList();
+  subOpen("d", x.mac);
+  var f = SUBF[x.mac];
+  if (f && !f.id) {
+    if (plServers().some(function (s) { return String(s.id) === String(x.server); })) { f.type = "server"; f.server = String(x.server); }
+    f.name = f.name || "تجربة"; subRedraw("d", x.mac); subFocus(x.mac);
+  }
+  var c = $("dv-" + kid(x.mac)); if (c) c.scrollIntoView({ block: "start" });
+}
+// a new subscription on a device that asked for a trial: the request is done
+function dvTryGiven(m) { DVTR.forEach(function (x) { if (x.mac == m && x.status == "new") dvTrySet(x.id, "done", true); }); }
+
 function dvPlanLabel(p) { return p.months == 12 ? "سنة" : p.months + " أشهر"; }
 function dvPrices() {
   return DVPLANS.map(function (p) { return dvPlanLabel(p) + " = " + pts(p.points); }).join(" · ");
@@ -890,7 +957,7 @@ function dvPrices() {
 // is never wiped by a refresh); a refresh only redraws what comes from the Worker: the header, the list and the log.
 function dvDraw() {
   if (!$("dvlist")) {
-    $("view").innerHTML = '<div class="card hdr" id="dvhead"></div>' +
+    $("view").innerHTML = '<div class="card hdr" id="dvhead"></div><div id="dvtg"></div><div id="dvtry"></div>' +
       '<div class="bar"><input type="text" id="dvq" placeholder="ابحث: ماك، اسم الزبون، مستخدم الاشتراك..." value="' + esc(DVQ) + '" oninput="DVQ=this.value;DVSHOW=50;dvList()">' +
       '<button class="btn pri sm" id="dvaddb" onclick="dvToggleAdd()">+ جهاز</button></div>' +
       '<div id="dvadd">' + (DVADD ? dvAddForm() : "") + '</div>' +
@@ -902,6 +969,7 @@ function dvDraw() {
   dvList();
   dvLogBox();
   if (typeof dvActBox == "function") dvActBox();
+  dvTryLoad();
 }
 function dvHead() {
   var me = DVM;
