@@ -862,7 +862,7 @@ function distLoad(quiet) {
     if (e && e.status === 401) { localStorage.removeItem("dk"); localStorage.removeItem("du"); }
     $("login").style.display = "block";
     $("main").style.display = "none";
-    $("lmsg").textContent = e && e.status === 401 ? "اسم المستخدم أو كلمة المرور غير صحيحة" : (e && e.code === "disabled" ? "حسابك معطّل، تواصل مع الإدارة" : "تعذّر الاتصال بالخادم");
+    $("lmsg").textContent = e && e.status === 429 ? "محاولات غلط كتير. جرّب بعد ربع ساعة" : e && e.status === 401 ? "اسم المستخدم أو كلمة المرور غير صحيحة" : (e && e.code === "disabled" ? "حسابك معطّل، تواصل مع الإدارة" : "تعذّر الاتصال بالخادم");
     lgBusy(false);
     return false;
   });

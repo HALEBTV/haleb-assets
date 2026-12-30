@@ -318,7 +318,7 @@ function loadAll() {
   // the distributors are a part of the panel that a Worker without them (or without its migration) does not have:
   // when that list cannot be read, the rest of the panel works as it always did
   var dl = api("/api/admin/distributors").then(function (l) { return l; }, function (e) {
-    if (e && e.message === "401") throw e;
+    if (e && (e.message === "401" || e.message === "429")) throw e;
     return null;
   });
   Promise.all([api("/api/admin/servers"), api("/api/admin/devices"), api("/api/admin/config"), dl]).then(function (r) {
@@ -355,7 +355,7 @@ function loadAll() {
     $("login").style.display = "block";
     $("main").style.display = "none";
     document.body.classList.remove("adm");
-    $("lmsg").textContent = e && e.message === "401" ? "كلمة المرور غير صحيحة" : "تعذّر الاتصال بالخادم";
+    $("lmsg").textContent = e && e.message === "429" ? "محاولات غلط كتير. جرّب بعد ربع ساعة" : e && e.message === "401" ? "كلمة المرور غير صحيحة" : "تعذّر الاتصال بالخادم";
     lgBusy(false);
   });
 }
