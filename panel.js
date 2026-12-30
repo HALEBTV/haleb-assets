@@ -1924,7 +1924,8 @@ function verState(d) {
   return !want || verCmp(v, want) >= 0 ? "upd" : "old";
 }
 // the top of the details of a device: what is copied most, and what the device is
-function copyBtn(t) { return '<button type="button" class="cpb" title="نسخ" onclick="copyText(\'' + esc(t) + '\')">⧉</button>'; }
+// v58: the text is data of the button, never part of its code: a customer can send any text (a quote in it ran as code)
+function copyBtn(t) { return '<button type="button" class="cpb" title="نسخ" data-c="' + esc(t) + '" onclick="copyText(this.dataset.c)">⧉</button>'; }
 function infoBox(d) {
   var s = d.sub || {}, vs = verState(d), parts = [];
   if (s.md) parts.push("📱 " + esc(niceModel(s.md)));
