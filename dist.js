@@ -1042,7 +1042,7 @@ function dvBar() {
     '<button class="btn" onclick="dvSelBtn()">إلغاء</button>' : "";
 }
 function dvBulkOpen() {
-  var ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped"; });
+  var ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped" && !isEver(d); });
   if (!ms.length || DVBUSY) return;
   modal('<h3 style="margin:0 0 6px">تمديد ' + ms.length + ' جهاز</h3><div class="meta">رصيدك ' + pts(DVM.points) + ' · يُضاف إلى المدة المتبقية لكل جهاز</div>' +
     '<div class="pick">' + DVPLANS.map(function (p) {
@@ -1051,7 +1051,7 @@ function dvBulkOpen() {
     }).join("") + '</div><div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button></div>');
 }
 function dvBulkRun(months) {
-  var p = null, ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped"; });
+  var p = null, ms = Object.keys(DVSEL).filter(function (m) { var d = dvFind(m); return d && d._st != "stopped" && !isEver(d); });
   DVPLANS.forEach(function (x) { if (x.months == months) p = x; });
   if (!p || !ms.length || DVBUSY) return;
   if (!confirm("تمديد " + ms.length + " جهاز لمدة " + dvPlanLabel(p) + " مقابل " + pts(p.points * ms.length) + "؟\nرصيدك بعد العملية: " + pts(DVM.points - p.points * ms.length) + ".")) return;
@@ -1098,6 +1098,7 @@ function dvCard(d) {
 }
 
 function dvPickBox(d) {
+  if (isEver(d)) return '<div class="pick"><span>♾ تفعيل هذا الجهاز دائم، ما بيحتاج تمديد.</span></div>';
   var k = "'" + d.mac + "'", poor = DVM.points;
   var h = '<div class="pick"><span>' + (d._st == "active" ? "تمديد بـ (يُضاف إلى المدة المتبقية)" : "تفعيل لمدة") + ' · رصيدك ' + pts(poor) + '</span>';
   DVPLANS.forEach(function (p) {
@@ -1125,6 +1126,7 @@ function dvOpen(m) {
 function dvActivate(m, months) {
   var d = dvFind(m), p = null;
   if (!d || d._busy || DVBUSY) return;
+  if (isEver(d)) { say("تفعيل هذا الجهاز دائم"); return; }
   DVPLANS.forEach(function (x) { if (x.months == months) p = x; });
   if (!p) return;
   if (!confirm((d._st == "active" ? "تمديد" : "تفعيل") + " الجهاز " + m + (d.note ? " (" + d.note + ")" : "") + " لمدة " + dvPlanLabel(p) + " مقابل " + pts(p.points) + "؟\nرصيدك بعد العملية: " + pts(DVM.points - p.points) + ".")) return;

@@ -543,6 +543,16 @@ function fmt(iso) {
   if (isNaN(t.getTime())) return "—";
   return t.getFullYear() + "-" + p2(t.getMonth() + 1) + "-" + p2(t.getDate()) + " " + p2(t.getHours()) + ":" + p2(t.getMinutes());
 }
+// v61 «دائم»: his word 2027-01-01, the end is the last day of 2090 (the server and the app need a date). Nothing adds days to such a device.
+var EVER = "2090-12-31T23:59:59.000Z";
+function everT(t) { return t >= Date.UTC(2089, 0, 1); }
+function isEver(d) { return everT(t0(d.expiry)); }
+function everD(m) {
+  var d = find(m);
+  if (!d || isEver(d)) return;
+  if (!confirm("تفعيل دائم للجهاز " + (d.note ? d.note + " (" + m + ")" : m) + "؟\nالتطبيق ما بينتهي عنده لسنة 2090. اشتراك القنوات إله مدته لحالها.")) return;
+  quick(d, function () { d.expiry = EVER; d.active = true; d._pick = false; }, "تم التفعيل الدائم ✓", { exp: true });
+}
 function daysLeft(d) { return Math.ceil((Date.parse(d.expiry) - Date.now()) / DAY); }
 
 // ---- connected now, and from which country ---------------------------------------------------------------------
@@ -575,6 +585,7 @@ function seenOf(d) {
 
 function pillOf(d, soon) {
   var s = d._st;
+  if (s == "active" && isEver(d)) return '<span class="pill">♾ دائم</span>';
   if (s == "active") { var n = daysLeft(d); return '<span class="pill' + (soon && n <= 7 ? " wait" : "") + '">فعّال · ' + n + ' يوم</span>'; }
   if (s == "stopped") return '<span class="pill off">موقوف</span>';
   if (s == "waiting") return '<span class="pill wait">بانتظار التفعيل</span>';
@@ -583,7 +594,7 @@ function pillOf(d, soon) {
 }
 function metaOf(d) {
   var p = [seenOf(d)];
-  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
+  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push(isEver(d) ? "تفعيل دائم" : "متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   // the seller sees whose device it is (a distributor's page has only his own devices, and no such field)
   if (ROLE == "admin" && d.dist) p.push('<span class="tag dtag">' + esc(distName(d.dist) || "موزع محذوف") + '</span>');
@@ -599,7 +610,7 @@ function niceModel(m) {
 }
 function metaA(d) {
   var p = [seenOf(d)];
-  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push("متبقٍ " + daysLeft(d) + " يوم");
+  if (d._st == "stopped" && Date.parse(d.expiry) > Date.now()) p.push(isEver(d) ? "تفعيل دائم" : "متبقٍ " + daysLeft(d) + " يوم");
   if (d.playlists.length) p.push('<span class="tag stag">' + d.playlists.length + ' اشتراك</span>');
   if (T == TAB_NEW) p.push("سُجّل " + ago(d.created));
   // the subscription that the app says it plays (v34): the package and the user name
@@ -621,7 +632,9 @@ function metaA(d) {
 function pickBox(d) {
   var k = "'" + d.mac + "'";
   var h = '<div class="pick"><span>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</span>';
+  if (isEver(d)) return '<div class="pick"><span>♾ تفعيل هذا الجهاز دائم. لتغييره اختر تاريخ الانتهاء من تفاصيله.</span></div>';
   LENGTHS.forEach(function (x) { h += '<button class="btn" onclick="addDays(' + k + ',' + x[0] + ')">' + x[1] + '</button>'; });
+  h += '<button class="btn" onclick="everD(' + k + ')">♾ دائم</button>';
   return h + '</div>';
 }
 // who owns the device: the seller himself or one of the distributors (their points pay for the activations they make)
@@ -887,6 +900,7 @@ function startD(m) {
 function addDays(m, n) {
   var d = find(m);
   if (!d) return;
+  if (isEver(d)) { say("تفعيل هذا الجهاز دائم"); return; }
   quick(d, function () {
     d.expiry = new Date(Math.max(Date.now(), t0(d.expiry)) + n * DAY).toISOString();
     d.active = true;
@@ -1012,7 +1026,7 @@ function delD(m) {
   var live = Date.parse(d.expiry) > Date.now();
   modal('<h3 style="margin:0 0 6px">حذف الجهاز؟</h3>' +
     '<div class="meta" style="margin-top:0"><span class="mono">' + esc(m) + '</span>' + (d.note ? " · " + esc(d.note) : "") + (d.dist ? " · الموزع: " + esc(distName(d.dist) || "موزع محذوف") : "") + '</div>' +
-    (live ? '<div class="warn">هذا الجهاز ' + (d.active === false ? "موقوف" : "مفعّل") + ' ومتبقٍ له <b>' + daysLeft(d) + ' يوم</b>. إن حذفته توقف عند الزبون فوراً.</div>' : "") +
+    (live ? '<div class="warn">هذا الجهاز ' + (d.active === false ? "موقوف" : "مفعّل") + ' ومتبقٍ له <b>' + (isEver(d) ? "تفعيل دائم" : daysLeft(d) + " يوم") + '</b>. إن حذفته توقف عند الزبون فوراً.</div>' : "") +
     '<div class="meta">يُمحى كل ما عليه (الملاحظة والاشتراكات) ولا يمكن التراجع. إن فتح التطبيق من جديد يُسجَّل كجهاز جديد.</div>' +
     '<div class="row" style="margin-top:12px"><button class="btn" onclick="closeModal()">إلغاء</button><button class="btn pri" id="delgo" onclick="delGo(\'' + m + '\')">نعم، احذف الجهاز</button></div>');
 }
@@ -1052,7 +1066,7 @@ function normMac(s) {
   return t.toUpperCase().replace(/[^0-9A-F]/g, "").match(/.{2}/g).join(":");
 }
 function addForm(pre) {
-  var o = LENGTHS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join("");
+  var o = LENGTHS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join("") + '<option value="ever">دائم (2090)</option>';
   return '<div class="card"><label>الماك (12 خانة، بالنقطتين أو بدونهما)</label>' +
     '<input class="mono" type="text" id="nm" placeholder="AA:BB:CC:DD:EE:FF" value="' + esc(pre || "") + '" autocapitalize="characters" autocomplete="off">' +
     '<label>اسم الزبون (اختياري)</label><input type="text" id="nn">' +
@@ -1073,7 +1087,7 @@ function addDev() {
     say("هذا الجهاز موجود، هذه بطاقته");
     return;
   }
-  var exp = new Date(Date.now() + (Number($("nd").value) || 30) * DAY).toISOString();
+  var exp = $("nd").value == "ever" ? EVER : new Date(Date.now() + (Number($("nd").value) || 30) * DAY).toISOString();
   api("/api/admin/devices", "PUT", { mac: m, expiry: exp, active: true, note: $("nn").value.trim().slice(0, 500) }).then(function () {
     DQ = m; DF = "all"; DSHOW = 50; ADD = false;
     return api("/api/admin/devices").then(function (list) { mergeD(list); if (isDevPage()) rD(); say("تمت إضافة الجهاز وتفعيله"); });
@@ -1235,6 +1249,7 @@ function bulkOne(m, kind) {
   }
   var ex = d.expiry, ac = d.active;
   if (kind == "stop") ac = false;
+  else if (isEver(d)) ac = true;
   else { ac = true; ex = new Date(Math.max(Date.now(), t0(d.expiry)) + 30 * DAY).toISOString(); }
   return api("/api/admin/devices", "PUT", { mac: m, expiry: ex, active: ac, note: (d.note || "").trim() }).then(function () {
     d.expiry = ex; d.active = ac; d._st = stOf(d); d._kept = Date.now(); delete SEL[m];
@@ -1761,6 +1776,7 @@ function endPill(d) {
   if (d._st == "waiting") return p("y", "بانتظار التفعيل");
   if (d._st == "expired") return p("r", "انتهى");
   if (l <= 0) return p("r", "خلص الاشتراك");
+  if (everT(endAt(d))) return p("g", "♾ دائم");
   return p(l <= DAY ? "r" : (l <= SOON ? "y" : "g"), "باقي " + leftText(l));
 }
 function srvOf(d) {
@@ -1795,7 +1811,7 @@ function rOne() {
   var ac = function (i, t, f, c) { return '<button type="button" class="ac ' + (c || "") + '" onclick="' + f + '"' + b + '>' + ic(i) + '<span>' + t + '</span></button>'; };
   var line = function (t, v, x) { return '<p><small>' + t + '</small><b>' + v + '</b>' + (x || "") + '</p>'; };
   $("view").innerHTML = '<div id="one"><button type="button" class="back" onclick="oneBack()">→ رجوع</button>' +
-    '<div class="hero">' + avaOf(d) + '<div><b>' + esc(d.note || "بدون اسم") + '</b><small>' + (st == "active" ? (se ? "الاشتراك " : "التفعيل ") + (l > 0 ? "ينتهي " : "انتهى ") + esc(fmt(new Date(endAt(d)).toISOString())) : seenOf(d)) + '</small></div>' + endPill(d) + '</div>' +
+    '<div class="hero">' + avaOf(d) + '<div><b>' + esc(d.note || "بدون اسم") + '</b><small>' + (st == "active" && everT(endAt(d)) ? "التفعيل دائم" : st == "active" ? (se ? "الاشتراك " : "التفعيل ") + (l > 0 ? "ينتهي " : "انتهى ") + esc(fmt(new Date(endAt(d)).toISOString())) : seenOf(d)) + '</small></div>' + endPill(d) + '</div>' +
     '<div class="acs">' + ac("clock", st == "active" ? "تمديد" : "تفعيل", st == "stopped" ? "startD(" + k + ")" : "pickD(" + k + ")", "go") + ac("plus", "اشتراك", "subOpen('a'," + k + ")") +
     (msgOk() ? ac("chat", "رسالة", "msgOpen([" + k + "])") : "") + ac("phone", "واتساب", "waOpen(" + k + ")") + '</div>' + (d._pick ? pickBox(d) : "") + retBlock(d.mac) +
     '<h2>الزبون</h2><section class="kv frm"><label>الاسم<input type="text" id="onenote" value="' + esc(d.note) + '" placeholder="اسم الزبون" onchange="saveNote(' + k + ',this.value)"></label>' +
@@ -2407,7 +2423,9 @@ function rmExt(m) {
   if (!b || !d) return;
   var k = "'" + m + "'";
   b.innerHTML = '<div class="rmh"><b>' + (d._st == "active" ? "تمديد بـ" : "تفعيل لمدة") + '</b><small>' + esc(d.note || m) + '</small></div>' +
+    (isEver(d) ? '<div class="rmh"><small>♾ تفعيل هذا الجهاز دائم. لتغييره اختر تاريخ الانتهاء من صفحته.</small></div>' :
     LENGTHS.map(function (x) { return '<button type="button" onclick="rmClose();addDays(' + k + ',' + x[0] + ')"><span>⏩</span>' + x[1] + '</button>'; }).join("") +
+    '<button type="button" onclick="rmClose();everD(' + k + ')"><span>♾</span>دائم</button>') +
     '<button type="button" onclick="rmClose()"><span>✕</span>إلغاء</button>';
 }
 function rmWa(m) {
@@ -2455,6 +2473,8 @@ function rLog() {
 function lgWho(x) { return x.who === "" ? "أنا" : x.who === "c" ? "الزبون" : (dsFind(x.who) ? dLabel(dsFind(x.who)) : x.wname || "موزع محذوف"); }
 function lgText(x) {
   var n = x.n, d = x.mac ? find(x.mac) : null, who = d ? d.note || "" : x.note;
+  if (x.kind == "ext" && everT(t0(x.until))) return "فعّل التطبيق تفعيلاً دائماً";
+  if (x.kind == "cut" && n > 15000) return "ألغى التفعيل الدائم" + (x.until ? " · صار لـ " + fmt(x.until).split(" ")[0] : "");
   if (x.kind == "ext") return "مدّد التطبيق " + (n >= 360 ? "سنة" : n >= 28 && n % 30 < 4 ? Math.round(n / 30) + " شهر" : n + " يوم") + (x.until ? " · لـ " + fmt(x.until).split(" ")[0] : "");
   if (x.kind == "cut") return "قصّر التفعيل " + n + " يوم" + (x.until ? " · صار " + fmt(x.until).split(" ")[0] : "");
   if (x.kind == "sub") return "أضاف اشتراك " + x.text;
